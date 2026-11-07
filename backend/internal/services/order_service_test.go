@@ -1,0 +1,171 @@
+package services_test
+
+import (
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/thanawat-c/order-pulse/backend/internal/config"
+	"github.com/thanawat-c/order-pulse/backend/internal/models"
+	"github.com/thanawat-c/order-pulse/backend/internal/services"
+)
+
+func setupTestService(t *testing.T) *services.OrderService {
+	t.Helper()
+	tmpFile := fmt.Sprintf("test_%s.db", t.Name())
+	_ = os.Remove(tmpFile)
+	t.Cleanup(func() {
+		_ = os.Remove(tmpFile)
+	})
+	_ = os.Setenv("SQLITE_PATH", tmpFile)
+	_ = os.Setenv("DATABASE_URL", "")
+	_ = os.Setenv("GEMINI_API_KEY", "")
+
+	db, err := config.ConnectDatabase()
+	if err != nil {
+		t.Fatalf("failed to connect test db: %v", err)
+	}
+	extractor := services.NewAIExtractorService()
+	return services.NewOrderService(db, extractor)
+}
+
+func TestParseChatOrder_WithOutOfStockSubstitute(t *testing.T) {
+	svc := setupTestService(t)
+
+	rawChat := `คุณวิชัย บริษัท ไทยเทคโซลูชั่น จำกัด โทร 081-999-8888
+เลขผู้เสียภาษี 0105559991234
+พี่ครับ สั่งกระดาษ A4 Double A 3 กล่อง กับ สายแลน cat6 10 เมตร 5 เส้น
+ขอใบกำกับภาษีด้วย ส่งที่อาคารสาทรสแควร์`
+
+	res, err := svc.ParseChatOrder(rawChat)
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+
+	if !res.NeedsTaxInvoice || res.TaxID != "0105559991234" {
+		t.Errorf("expected NeedsTaxInvoice=true and TaxID=0105559991234, got %v / %s", res.NeedsTaxInvoice, res.TaxID)
+	}
+
+	if len(res.Items) != 2 {
+		t.Fatalf("expected 2 parsed items, got %d", len(res.Items))
+	}
+
+	var foundOutPaper bool
+	for _, item := range res.Items {
+		if item.MatchedProduct.SKU == "OFC-A4-80G-BOX" {
+			foundOutPaper = true
+			if item.StockStatus != "OUT_OF_STOCK" {
+				t.Errorf("expected Double A paper to be OUT_OF_STOCK, got %s", item.StockStatus)
+			}
+			if item.SubstituteProduct == nil || item.SubstituteProduct.SKU != "OFC-A4-IDEA-BOX" {
+				t.Errorf("expected substitute OFC-A4-IDEA-BOX, got %+v", item.SubstituteProduct)
+			}
+		}
+	}
+
+	if !foundOutPaper {
+		t.Errorf("expected OFC-A4-80G-BOX to be matched from chat")
+	}
+}
+
+func TestConfirmOrder_IdempotencyKeyPreventsDoubleDeduction(t *testing.T) {
+	svc := setupTestService(t)
+
+	products, _ := svc.GetProducts("NET-CAT6-10M", "")
+	if len(products) == 0 {
+		t.Fatal("expected NET-CAT6-10M in seeded catalog")
+	}
+	initialStock := products[0].Stock
+
+	req := services.ConfirmOrderRequest{
+		IdempotencyKey:  "idem-key-test-999",
+		CustomerName:    "คุณนภา",
+		CustomerCompany: "บจก. นภาซัพพลาย",
+		Items: []services.ConfirmOrderItemInput{
+			{
+				ProductID: products[0].ID,
+				Quantity:  5,
+			},
+		},
+	}
+
+	order1, hit1, err := svc.ConfirmOrder(req)
+	if err != nil || hit1 {
+		t.Fatalf("first confirmation failed: err=%v, hit=%v", err, hit1)
+	}
+
+	order2, hit2, err := svc.ConfirmOrder(req)
+	if err != nil || !hit2 {
+		t.Fatalf("second confirmation should be idempotent hit: err=%v, hit=%v", err, hit2)
+	}
+
+	if order1.OrderNumber != order2.OrderNumber {
+		t.Errorf("expected identical order number %s, got %s", order1.OrderNumber, order2.OrderNumber)
+	}
+
+	updatedProds, _ := svc.GetProducts("NET-CAT6-10M", "")
+	expectedStock := initialStock - 5
+	if updatedProds[0].Stock != expectedStock {
+		t.Errorf("stock deducted twice! expected %d, got %d", expectedStock, updatedProds[0].Stock)
+	}
+}
+
+func TestConfirmOrder_ConcurrentStockProtection(t *testing.T) {
+	svc := setupTestService(t)
+
+	// PWR-UPS-1000VA has initial stock = 6
+	products, _ := svc.GetProducts("PWR-UPS-1000VA", "")
+	if len(products) == 0 {
+		t.Fatal("expected PWR-UPS-1000VA in catalog")
+	}
+	ups := products[0]
+	if ups.Stock != 6 {
+		t.Fatalf("expected initial stock 6, got %d", ups.Stock)
+	}
+
+	// Launch 15 concurrent buyers each requesting 2 units (only 3 can succeed!)
+	const workers = 15
+	var successCount int32
+	var failCount int32
+	var wg sync.WaitGroup
+
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_, _, err := svc.ConfirmOrder(services.ConfirmOrderRequest{
+				IdempotencyKey: fmt.Sprintf("concurrent-buyer-%d", idx),
+				CustomerName:   fmt.Sprintf("Buyer %d", idx),
+				Items: []services.ConfirmOrderItemInput{
+					{
+						ProductID: ups.ID,
+						Quantity:  2,
+					},
+				},
+			})
+			if err == nil {
+				atomic.AddInt32(&successCount, 1)
+			} else {
+				atomic.AddInt32(&failCount, 1)
+			}
+		}(i)
+	}
+
+	wg.Wait()
+
+	if successCount != 3 {
+		t.Errorf("expected exactly 3 successful orders from stock of 6 (2 each), got %d", successCount)
+	}
+	if failCount != 12 {
+		t.Errorf("expected 12 rejected orders due to insufficient stock, got %d", failCount)
+	}
+
+	var afterProd models.Product
+	afterList, _ := svc.GetProducts("PWR-UPS-1000VA", "")
+	afterProd = afterList[0]
+	if afterProd.Stock != 0 {
+		t.Errorf("expected final stock to be 0 (never negative), got %d", afterProd.Stock)
+	}
+}

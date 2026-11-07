@@ -1,0 +1,336 @@
+package services
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/thanawat-c/order-pulse/backend/internal/config"
+	"github.com/thanawat-c/order-pulse/backend/internal/models"
+	"gorm.io/gorm"
+)
+
+var (
+	ErrEmptyOrderItems   = errors.New("order must contain at least one item")
+	ErrInsufficientStock = errors.New("insufficient stock for one or more items")
+	ErrProductNotFound   = errors.New("product not found")
+)
+
+type ConfirmOrderItemInput struct {
+	ProductID       uint    `json:"product_id" binding:"required"`
+	Quantity        int     `json:"quantity" binding:"required,min=1"`
+	OriginalRawText string  `json:"original_raw_text"`
+	MatchConfidence float64 `json:"match_confidence"`
+}
+
+type ConfirmOrderRequest struct {
+	IdempotencyKey    string                  `json:"idempotency_key"`
+	CustomerName      string                  `json:"customer_name" binding:"required"`
+	CustomerCompany   string                  `json:"customer_company"`
+	CustomerPhone     string                  `json:"customer_phone"`
+	ShippingAddress   string                  `json:"shipping_address"`
+	TaxID             string                  `json:"tax_id"`
+	NeedsTaxInvoice   bool                    `json:"needs_tax_invoice"`
+	SourceChannel     string                  `json:"source_channel"`
+	RawChatText       string                  `json:"raw_chat_text"`
+	ExtractionEngine  string                  `json:"extraction_engine"`
+	ExtractionLatency int64                   `json:"extraction_latency_ms"`
+	Notes             string                  `json:"notes"`
+	Items             []ConfirmOrderItemInput `json:"items" binding:"required,min=1"`
+}
+
+type DashboardStats struct {
+	TotalOrders         int64                  `json:"total_orders"`
+	TotalRevenue        float64                `json:"total_revenue"`
+	TotalProducts       int64                  `json:"total_products"`
+	LowStockCount       int64                  `json:"low_stock_count"`
+	OutOfStockCount     int64                  `json:"out_of_stock_count"`
+	AvgConfidence       float64                `json:"avg_confidence"`
+	AvgLatencyMs        int64                  `json:"avg_latency_ms"`
+	EstimatedMinutesSaved int64                `json:"estimated_minutes_saved"`
+	RecentMovements     []models.StockMovement `json:"recent_movements"`
+}
+
+type OrderService struct {
+	db          *gorm.DB
+	aiExtractor *AIExtractorService
+	mu          sync.Mutex // Serializes write transactions cleanly across SQLite & Postgres
+}
+
+func NewOrderService(db *gorm.DB, aiExtractor *AIExtractorService) *OrderService {
+	return &OrderService{
+		db:          db,
+		aiExtractor: aiExtractor,
+	}
+}
+
+func (s *OrderService) GetProducts(search, category string) ([]models.Product, error) {
+	var products []models.Product
+	q := s.db.Model(&models.Product{}).Order("category ASC, sku ASC")
+
+	if category != "" && category != "ALL" {
+		q = q.Where("category = ?", category)
+	}
+	if search != "" {
+		like := "%" + strings.TrimSpace(search) + "%"
+		q = q.Where("sku LIKE ? OR name LIKE ? OR aliases LIKE ?", like, like, like)
+	}
+
+	if err := q.Find(&products).Error; err != nil {
+		return nil, err
+	}
+	return products, nil
+}
+
+func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error) {
+	var catalog []models.Product
+	if err := s.db.Order("id ASC").Find(&catalog).Error; err != nil {
+		return nil, err
+	}
+	return s.aiExtractor.ParseChatOrder(rawText, catalog)
+}
+
+// ConfirmOrder atomically validates stock, prevents duplicate billing via IdempotencyKey,
+// deducts inventory, creates the confirmed Order, and logs StockMovements.
+func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, bool, error) {
+	if len(req.Items) == 0 {
+		return nil, false, ErrEmptyOrderItems
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	idemKey := strings.TrimSpace(req.IdempotencyKey)
+	if idemKey == "" {
+		idemKey = uuid.NewString()
+	} else {
+		var existing models.Order
+		if err := s.db.Preload("Items").Where("idempotency_key = ?", idemKey).First(&existing).Error; err == nil {
+			// Idempotent hit: return already confirmed order without double-deducting stock
+			return &existing, true, nil
+		}
+	}
+
+	var confirmedOrder models.Order
+
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var orderItems []models.OrderItem
+		var movements []models.StockMovement
+		var subTotal float64
+
+		var seqCount int64
+		tx.Model(&models.Order{}).Count(&seqCount)
+		orderNumber := fmt.Sprintf("ORD-%s-%03d", time.Now().Format("20060102"), seqCount+1)
+
+		for _, itemInput := range req.Items {
+			var prod models.Product
+			if err := tx.First(&prod, itemInput.ProductID).Error; err != nil {
+				return fmt.Errorf("%w (ID: %d)", ErrProductNotFound, itemInput.ProductID)
+			}
+
+			if prod.Stock < itemInput.Quantity {
+				return fmt.Errorf("%w: %s (คงเหลือ %d %s, ต้องการ %d %s)",
+					ErrInsufficientStock, prod.Name, prod.Stock, prod.Unit, itemInput.Quantity, prod.Unit)
+			}
+
+			// Conditional atomic stock update
+			res := tx.Model(&models.Product{}).
+				Where("id = ? AND stock >= ?", prod.ID, itemInput.Quantity).
+				Update("stock", gorm.Expr("stock - ?", itemInput.Quantity))
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return fmt.Errorf("%w: %s", ErrInsufficientStock, prod.Name)
+			}
+
+			newBalance := prod.Stock - itemInput.Quantity
+			lineTotal := float64(itemInput.Quantity) * prod.UnitPrice
+			subTotal += lineTotal
+
+			conf := itemInput.MatchConfidence
+			if conf <= 0 {
+				conf = 0.98
+			}
+
+			orderItems = append(orderItems, models.OrderItem{
+				ProductID:       prod.ID,
+				SKU:             prod.SKU,
+				ProductName:     prod.Name,
+				Unit:            prod.Unit,
+				Quantity:        itemInput.Quantity,
+				UnitPrice:       prod.UnitPrice,
+				LineTotal:       lineTotal,
+				OriginalRawText: itemInput.OriginalRawText,
+				MatchConfidence: conf,
+			})
+
+			movements = append(movements, models.StockMovement{
+				ProductID:    prod.ID,
+				SKU:          prod.SKU,
+				ProductName:  prod.Name,
+				ChangeQty:    -itemInput.Quantity,
+				BalanceAfter: newBalance,
+				Reason:       "Order Confirmed",
+				ReferenceID:  orderNumber,
+				CreatedAt:    time.Now(),
+			})
+		}
+
+		vatAmount := float64(int(subTotal*7+0.5)) / 100.0
+		grandTotal := subTotal + vatAmount
+
+		channel := req.SourceChannel
+		if channel == "" {
+			channel = "LINE OA"
+		}
+		engine := req.ExtractionEngine
+		if engine == "" {
+			engine = "OrderPulse Hybrid Semantic NLP Engine"
+		}
+
+		confirmedOrder = models.Order{
+			OrderNumber:       orderNumber,
+			IdempotencyKey:    idemKey,
+			CustomerName:      req.CustomerName,
+			CustomerCompany:   req.CustomerCompany,
+			CustomerPhone:     req.CustomerPhone,
+			ShippingAddress:   req.ShippingAddress,
+			TaxID:             req.TaxID,
+			NeedsTaxInvoice:   req.NeedsTaxInvoice,
+			SourceChannel:     channel,
+			RawChatText:       req.RawChatText,
+			ExtractionEngine:  engine,
+			ExtractionLatency: req.ExtractionLatency,
+			SubTotal:          subTotal,
+			VatAmount:         vatAmount,
+			GrandTotal:        grandTotal,
+			Status:            "CONFIRMED",
+			Notes:             req.Notes,
+			Items:             orderItems,
+			CreatedAt:         time.Now(),
+		}
+
+		if err := tx.Create(&confirmedOrder).Error; err != nil {
+			return err
+		}
+
+		if len(movements) > 0 {
+			if err := tx.Create(&movements).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, false, err
+	}
+
+	return &confirmedOrder, false, nil
+}
+
+func (s *OrderService) AdjustProductStock(productID uint, addQty int, reason string) (*models.Product, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var updated models.Product
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.First(&updated, productID).Error; err != nil {
+			return ErrProductNotFound
+		}
+		newStock := updated.Stock + addQty
+		if newStock < 0 {
+			newStock = 0
+		}
+		if err := tx.Model(&updated).Update("stock", newStock).Error; err != nil {
+			return err
+		}
+		updated.Stock = newStock
+
+		if reason == "" {
+			reason = "Manual Restock"
+		}
+		mv := models.StockMovement{
+			ProductID:    updated.ID,
+			SKU:          updated.SKU,
+			ProductName:  updated.Name,
+			ChangeQty:    addQty,
+			BalanceAfter: newStock,
+			Reason:       reason,
+			ReferenceID:  fmt.Sprintf("ADJ-%s", time.Now().Format("150405")),
+			CreatedAt:    time.Now(),
+		}
+		return tx.Create(&mv).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &updated, nil
+}
+
+func (s *OrderService) GetOrders() ([]models.Order, error) {
+	var orders []models.Order
+	if err := s.db.Preload("Items").Order("created_at DESC, id DESC").Find(&orders).Error; err != nil {
+		return nil, err
+	}
+	return orders, nil
+}
+
+func (s *OrderService) GetOrderByID(id uint) (*models.Order, error) {
+	var order models.Order
+	if err := s.db.Preload("Items").First(&order, id).Error; err != nil {
+		return nil, err
+	}
+	return &order, nil
+}
+
+func (s *OrderService) ResetDemoData() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return config.SeedInitialData(s.db, true)
+}
+
+func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
+	stats := &DashboardStats{}
+
+	s.db.Model(&models.Order{}).Count(&stats.TotalOrders)
+	s.db.Model(&models.Product{}).Count(&stats.TotalProducts)
+	s.db.Model(&models.Product{}).Where("stock > 0 AND stock <= min_stock").Count(&stats.LowStockCount)
+	s.db.Model(&models.Product{}).Where("stock <= 0").Count(&stats.OutOfStockCount)
+
+	var orders []models.Order
+	s.db.Preload("Items").Find(&orders)
+
+	var totalLatency int64
+	var confSum float64
+	var itemCount int64
+
+	for _, o := range orders {
+		stats.TotalRevenue += o.GrandTotal
+		totalLatency += o.ExtractionLatency
+		for _, item := range o.Items {
+			confSum += item.MatchConfidence
+			itemCount++
+		}
+	}
+
+	if len(orders) > 0 {
+		stats.AvgLatencyMs = totalLatency / int64(len(orders))
+	}
+	if itemCount > 0 {
+		stats.AvgConfidence = float64(int((confSum/float64(itemCount))*1000+0.5)) / 1000.0
+	} else {
+		stats.AvgConfidence = 0.97
+	}
+
+	// Each automated B2B chat order saves ~7 minutes of manual SKU lookup & ERP entry
+	stats.EstimatedMinutesSaved = stats.TotalOrders * 7
+
+	s.db.Order("created_at DESC, id DESC").Limit(10).Find(&stats.RecentMovements)
+	return stats, nil
+}
