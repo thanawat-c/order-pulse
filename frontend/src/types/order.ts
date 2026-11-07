@@ -1,0 +1,125 @@
+export interface Product {
+  id: number
+  sku: string
+  name: string
+  category: string
+  unit: string
+  unit_price: number
+  stock: number
+  min_stock: number
+  aliases: string
+  description: string
+  updated_at: string
+}
+
+export interface ParsedOrderItem {
+  original_text: string
+  requested_qty: number
+  matched_product: Product
+  match_confidence: number
+  match_reason: string
+  stock_status: 'IN_STOCK' | 'INSUFFICIENT_STOCK' | 'OUT_OF_STOCK'
+  available_stock: number
+  line_total: number
+  substitute_product?: Product
+}
+
+export interface ParseOrderResult {
+  customer_name: string
+  customer_company: string
+  customer_phone: string
+  shipping_address: string
+  tax_id: string
+  needs_tax_invoice: boolean
+  notes: string
+  items: ParsedOrderItem[]
+  sub_total: number
+  vat_amount: number
+  grand_total: number
+  extraction_engine: string
+  extraction_latency_ms: number
+  has_stock_warnings: boolean
+  overall_confidence: number
+}
+
+export interface OrderItem {
+  id: number
+  order_id: number
+  product_id: number
+  sku: string
+  product_name: string
+  unit: string
+  quantity: number
+  unit_price: number
+  line_total: number
+  original_raw_text: string
+  match_confidence: number
+}
+
+export interface Order {
+  id: number
+  order_number: string
+  idempotency_key: string
+  customer_name: string
+  customer_company: string
+  customer_phone: string
+  shipping_address: string
+  tax_id: string
+  needs_tax_invoice: boolean
+  source_channel: string
+  raw_chat_text: string
+  extraction_engine: string
+  extraction_latency_ms: number
+  sub_total: number
+  vat_amount: number
+  grand_total: number
+  status: string
+  notes: string
+  items: OrderItem[]
+  created_at: string
+}
+
+export interface StockMovement {
+  id: number
+  product_id: number
+  sku: string
+  product_name: string
+  change_qty: number
+  balance_after: number
+  reason: string
+  reference_id: string
+  created_at: string
+}
+
+export interface DashboardStats {
+  total_orders: number
+  total_revenue: number
+  total_products: number
+  low_stock_count: number
+  out_of_stock_count: number
+  avg_confidence: number
+  avg_latency_ms: number
+  estimated_minutes_saved: number
+  recent_movements: StockMovement[]
+}
+
+export interface ConfirmOrderPayload {
+  idempotency_key: string
+  customer_name: string
+  customer_company: string
+  customer_phone: string
+  shipping_address: string
+  tax_id: string
+  needs_tax_invoice: boolean
+  source_channel: string
+  raw_chat_text: string
+  extraction_engine: string
+  extraction_latency_ms: number
+  notes: string
+  items: {
+    product_id: number
+    quantity: number
+    original_raw_text: string
+    match_confidence: number
+  }[]
+}
