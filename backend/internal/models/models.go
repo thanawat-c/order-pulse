@@ -1,0 +1,70 @@
+package models
+
+import "time"
+
+// Product represents an item in the B2B wholesale inventory catalog.
+type Product struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	SKU         string    `gorm:"uniqueIndex;size:32;not null" json:"sku"`
+	Name        string    `gorm:"size:255;not null" json:"name"`
+	Category    string    `gorm:"size:100;index;not null" json:"category"`
+	Unit        string    `gorm:"size:50;not null" json:"unit"`
+	UnitPrice   float64   `gorm:"not null" json:"unit_price"`
+	Stock       int       `gorm:"not null;default:0" json:"stock"`
+	MinStock    int       `gorm:"not null;default:5" json:"min_stock"`
+	Aliases     string    `gorm:"type:text" json:"aliases"` // Comma-separated common chat nicknames/typos
+	Description string    `gorm:"type:text" json:"description"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// Order represents a confirmed B2B customer order generated from chat/PO extraction.
+type Order struct {
+	ID                uint        `gorm:"primaryKey" json:"id"`
+	OrderNumber       string      `gorm:"uniqueIndex;size:40;not null" json:"order_number"`
+	IdempotencyKey    string      `gorm:"uniqueIndex;size:100;not null" json:"idempotency_key"`
+	CustomerName      string      `gorm:"size:200;not null" json:"customer_name"`
+	CustomerCompany   string      `gorm:"size:200" json:"customer_company"`
+	CustomerPhone     string      `gorm:"size:50" json:"customer_phone"`
+	ShippingAddress   string      `gorm:"type:text" json:"shipping_address"`
+	TaxID             string      `gorm:"size:30" json:"tax_id"`
+	NeedsTaxInvoice   bool        `gorm:"default:false" json:"needs_tax_invoice"`
+	SourceChannel     string      `gorm:"size:50;default:'LINE OA'" json:"source_channel"`
+	RawChatText       string      `gorm:"type:text" json:"raw_chat_text"`
+	ExtractionEngine  string      `gorm:"size:80" json:"extraction_engine"`
+	ExtractionLatency int64       `json:"extraction_latency_ms"`
+	SubTotal          float64     `gorm:"not null" json:"sub_total"`
+	VatAmount         float64     `gorm:"not null" json:"vat_amount"`
+	GrandTotal        float64     `gorm:"not null" json:"grand_total"`
+	Status            string      `gorm:"size:30;default:'CONFIRMED'" json:"status"`
+	Notes             string      `gorm:"type:text" json:"notes"`
+	Items             []OrderItem `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE" json:"items"`
+	CreatedAt         time.Time   `json:"created_at"`
+}
+
+// OrderItem represents a line item inside a confirmed Order.
+type OrderItem struct {
+	ID              uint    `gorm:"primaryKey" json:"id"`
+	OrderID         uint    `gorm:"index;not null" json:"order_id"`
+	ProductID       uint    `gorm:"index;not null" json:"product_id"`
+	SKU             string  `gorm:"size:32;not null" json:"sku"`
+	ProductName     string  `gorm:"size:255;not null" json:"product_name"`
+	Unit            string  `gorm:"size:50;not null" json:"unit"`
+	Quantity        int     `gorm:"not null" json:"quantity"`
+	UnitPrice       float64 `gorm:"not null" json:"unit_price"`
+	LineTotal       float64 `gorm:"not null" json:"line_total"`
+	OriginalRawText string  `gorm:"size:255" json:"original_raw_text"`
+	MatchConfidence float64 `json:"match_confidence"`
+}
+
+// StockMovement records an immutable audit log for every inventory deduction or restock.
+type StockMovement struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	ProductID   uint      `gorm:"index;not null" json:"product_id"`
+	SKU         string    `gorm:"size:32;not null" json:"sku"`
+	ProductName string    `gorm:"size:255;not null" json:"product_name"`
+	ChangeQty   int       `gorm:"not null" json:"change_qty"` // negative for order deduction, positive for restock
+	BalanceAfter int      `gorm:"not null" json:"balance_after"`
+	Reason      string    `gorm:"size:120;not null" json:"reason"`
+	ReferenceID string    `gorm:"size:60" json:"reference_id"`
+	CreatedAt   time.Time `json:"created_at"`
+}

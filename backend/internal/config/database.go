@@ -1,0 +1,349 @@
+package config
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/glebarez/sqlite"
+	"github.com/thanawat-c/order-pulse/backend/internal/models"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+// ConnectDatabase initializes the database connection (PostgreSQL or embedded SQLite fallback),
+// runs schema migrations, and seeds initial B2B catalog data if empty.
+func ConnectDatabase() (*gorm.DB, error) {
+	dsn := os.Getenv("DATABASE_URL")
+	var dialector gorm.Dialector
+
+	if dsn != "" {
+		log.Println("📦 Connecting to PostgreSQL database...")
+		dialector = postgres.Open(dsn)
+	} else {
+		dbPath := os.Getenv("SQLITE_PATH")
+		if dbPath == "" {
+			dbPath = "orderpulse.db"
+		}
+		log.Printf("⚡ Connecting to embedded SQLite database (%s)...", dbPath)
+		dialector = sqlite.Open(dbPath)
+	}
+
+	db, err := gorm.Open(dialector, &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Warn),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect database: %w", err)
+	}
+
+	if err := db.AutoMigrate(
+		&models.Product{},
+		&models.Order{},
+		&models.OrderItem{},
+		&models.StockMovement{},
+	); err != nil {
+		return nil, fmt.Errorf("failed to migrate database: %w", err)
+	}
+
+	if err := SeedInitialData(db, false); err != nil {
+		return nil, fmt.Errorf("failed to seed initial data: %w", err)
+	}
+
+	return db, nil
+}
+
+// DefaultProducts returns the canonical B2B wholesale catalog with rich Thai/English chat aliases.
+func DefaultProducts() []models.Product {
+	return []models.Product{
+		{
+			SKU:         "NET-CAT6-10M",
+			Name:        "สายแลน UTP Cat6 ยาว 10 เมตร (Link แท้ เข้าหัวสำเร็จ)",
+			Category:    "Network & Cabling",
+			Unit:        "เส้น",
+			UnitPrice:   185.00,
+			Stock:       45,
+			MinStock:    10,
+			Aliases:     "สายแลน cat6 10 เมตร,สายแลน 10m,สาย lan cat6 10 เมตร,cat6 10m,สายเน็ต 10 เมตร",
+			Description: "สายแลนมาตรฐาน Gigabit Ethernet หุ้มฉนวน PVC ทนทานสำหรับสำนักงาน",
+		},
+		{
+			SKU:         "NET-CAT6-305M",
+			Name:        "สายแลน UTP Cat6 ยกกล่อง 305 เมตร (Link US-9106A)",
+			Category:    "Network & Cabling",
+			Unit:        "กล่อง",
+			UnitPrice:   3890.00,
+			Stock:       8,
+			MinStock:    3,
+			Aliases:     "สายแลนยกกล่อง,สายแลน 305 เมตร,cat6 ยกกล่อง,สาย lan กล่องใหญ่,link 305m",
+			Description: "สายแลน Cat6 สำหรับเดินสายภายในอาคาร ยาว 305 เมตร/กล่อง",
+		},
+		{
+			SKU:         "NET-RJ45-100",
+			Name:        "หัวแลน RJ45 Cat6 (แพ็ค 100 หัว) พร้อมปลอกหุ้ม",
+			Category:    "Network & Cabling",
+			Unit:        "แพ็ค",
+			UnitPrice:   420.00,
+			Stock:       22,
+			MinStock:    5,
+			Aliases:     "หัวแลน,หัว rj45,หัวแลน cat6,หัวสายแลน,rj45 แพ็ค 100",
+			Description: "หัว RJ45 ชุบทอง 50 ไมครอน ลดสัญญาณรบกวน แพ็คละ 100 ชิ้น",
+		},
+		{
+			SKU:         "PWR-SURGE-5M",
+			Name:        "ปลั๊กพ่วงนิรภัย 6 ช่อง กันไฟกระชาก ยาว 5 เมตร (มอก.)",
+			Category:    "Power & Electrical",
+			Unit:        "อัน",
+			UnitPrice:   650.00,
+			Stock:       18,
+			MinStock:    5,
+			Aliases:     "ปลั๊กพ่วง,ปลั๊กพ่วงกันไฟกระชาก,รางปลั๊กไฟ,ปลั๊กสามตา 5 เมตร,ปลั๊กไฟมีมอก",
+			Description: "รางปลั๊กไฟมาตรฐาน มอก. 2432-2555 พร้อมเบรกเกอร์ตัดไฟอัตโนมัติ",
+		},
+		{
+			SKU:         "PWR-UPS-1000VA",
+			Name:        "เครื่องสำรองไฟ UPS Syndome 1000VA / 600W (หน้าจอ LCD)",
+			Category:    "Power & Electrical",
+			Unit:        "เครื่อง",
+			UnitPrice:   2790.00,
+			Stock:       6,
+			MinStock:    2,
+			Aliases:     "เครื่องสำรองไฟ,ups,ups 1000va,ยูพีเอส,หม้อสำรองไฟคอม",
+			Description: "เครื่องสำรองไฟระบบ Line Interactive ป้องกันไฟตก-ไฟกระชาก",
+		},
+		{
+			SKU:         "OFC-A4-80G-BOX",
+			Name:        "กระดาษถ่ายเอกสาร Double A A4 80 แกรม (ยกกล่อง 5 รีม)",
+			Category:    "Office Supplies",
+			Unit:        "กล่อง",
+			UnitPrice:   625.00,
+			Stock:       0, // Intentionally 0 to demonstrate Out-of-Stock + AI Substitute Recommendation!
+			MinStock:    10,
+			Aliases:     "กระดาษ a4 double a,กระดาษ a4 ยกกล่อง,ดับเบิ้ลเอ a4,กระดาษถ่ายเอกสาร 80 แกรม,กระดาษ a4 5 รีม",
+			Description: "กระดาษถ่ายเอกสารคุณภาพสูง 80 แกรม บรรจุ 5 รีม/กล่อง (500 แผ่น/รีม)",
+		},
+		{
+			SKU:         "OFC-A4-IDEA-BOX",
+			Name:        "กระดาษถ่ายเอกสาร Idea Work A4 80 แกรม (ยกกล่อง 5 รีม)",
+			Category:    "Office Supplies",
+			Unit:        "กล่อง",
+			UnitPrice:   590.00,
+			Stock:       34,
+			MinStock:    10,
+			Aliases:     "กระดาษ idea work,กระดาษ a4 idea,กระดาษสำรอง a4,idea work 80 แกรม",
+			Description: "กระดาษถ่ายเอกสาร 80 แกรม เนื้อกระดาษขาวสว่าง ไม่ติดเครื่องพิมพ์ (รุ่นทดแทน Double A)",
+		},
+		{
+			SKU:         "OFC-THERM-80",
+			Name:        "กระดาษความร้อนใบเสร็จ Thermal 80x80mm (แพ็ค 10 ม้วน)",
+			Category:    "Office Supplies",
+			Unit:        "แพ็ค",
+			UnitPrice:   350.00,
+			Stock:       28,
+			MinStock:    8,
+			Aliases:     "กระดาษใบเสร็จ,กระดาษความร้อน,สลิปใบเสร็จ 80mm,กระดาษเครื่องปริ้นใบเสร็จ,thermal 80x80",
+			Description: "กระดาษความร้อนสำหรับเครื่องพิมพ์ใบเสร็จ POS กว้าง 80 มม. ตัวอักษรคมชัด",
+		},
+		{
+			SKU:         "PRN-TONER-85A",
+			Name:        "ตลับหมึกเลเซอร์ HP 85A (CE285A) สีดำ ของแท้",
+			Category:    "Printer & Consumables",
+			Unit:        "ตลับ",
+			UnitPrice:   1450.00,
+			Stock:       4, // Low stock item
+			MinStock:    5,
+			Aliases:     "หมึก hp 85a,ตลับหมึก 85a,โทนเนอร์ 85a,หมึกเลเซอร์ hp,ce285a",
+			Description: "ตลับหมึกเลเซอร์สีดำสำหรับ HP LaserJet Pro P1102 / M1212nf พิมพ์ได้ 1,600 แผ่น",
+		},
+		{
+			SKU:         "CLEAN-ALC-5L",
+			Name:        "แอลกอฮอล์ทำความสะอาด 75% Food Grade (แกลลอน 5 ลิตร)",
+			Category:    "Facility & Cleaning",
+			Unit:        "แกลลอน",
+			UnitPrice:   320.00,
+			Stock:       25,
+			MinStock:    6,
+			Aliases:     "แอลกอฮอล์แกลลอน,แอลกอฮอล์ 5 ลิตร,น้ำยาฆ่าเชื้อ 5 ลิตร,แอลกอฮอล์ล้างมือแกลลอน",
+			Description: "แอลกอฮอล์ 75% ชนิดน้ำใส แห้งไว ไม่เหนียวเหนอะหนะ ขนาดแกลลอนเติม 5 ลิตร",
+		},
+		{
+			SKU:         "CLEAN-GLOVE-L",
+			Name:        "ถุงมือไนไตรไร้แป้ง สีฟ้า ไซส์ L (กล่อง 100 ชิ้น)",
+			Category:    "Facility & Cleaning",
+			Unit:        "กล่อง",
+			UnitPrice:   195.00,
+			Stock:       40,
+			MinStock:    10,
+			Aliases:     "ถุงมือไซส์ l,ถุงมือไนไตร,ถุงมือยางสีฟ้า,ถุงมือทำความสะอาด,ถุงมือกล่องสีฟ้า",
+			Description: "ถุงมือไนไตรสังเคราะห์ ทนสารเคมี ไม่ก่อให้เกิดอาการแพ้ บรรจุ 100 ชิ้น/กล่อง",
+		},
+		{
+			SKU:         "HW-SCAN-2D",
+			Name:        "เครื่องยิงบาร์โค้ดไร้สาย 2D/QR Code พร้อมแท่นชาร์จ",
+			Category:    "POS Hardware",
+			Unit:        "เครื่อง",
+			UnitPrice:   1590.00,
+			Stock:       11,
+			MinStock:    3,
+			Aliases:     "เครื่องยิงบาร์โค้ด,ที่สแกนบาร์โค้ด,สแกนเนอร์ 2d,ตัวอ่านคิวอาร์โค้ด",
+			Description: "เครื่องอ่านบาร์โค้ด 1D/2D อ่านหน้าจอมือถือได้ เชื่อมต่อไร้สาย 2.4GHz และ USB",
+		},
+	}
+}
+
+// SeedInitialData populates the catalog and sample historical orders.
+// When forceReset is true, it resets catalog stock and demo orders back to clean baseline.
+func SeedInitialData(db *gorm.DB, forceReset bool) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if forceReset {
+			tx.Exec("DELETE FROM order_items")
+			tx.Exec("DELETE FROM orders")
+			tx.Exec("DELETE FROM stock_movements")
+			tx.Exec("DELETE FROM products")
+		}
+
+		var count int64
+		if err := tx.Model(&models.Product{}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+
+		products := DefaultProducts()
+		if err := tx.Create(&products).Error; err != nil {
+			return err
+		}
+
+		// Map SKU -> Product for sample orders
+		skuMap := make(map[string]models.Product)
+		for _, p := range products {
+			skuMap[p.SKU] = p
+		}
+
+		cat6 := skuMap["NET-CAT6-10M"]
+		surge := skuMap["PWR-SURGE-5M"]
+		therm := skuMap["OFC-THERM-80"]
+
+		sampleOrders := []models.Order{
+			{
+				OrderNumber:       "ORD-20261107-001",
+				IdempotencyKey:    "seed-order-001",
+				CustomerName:      "คุณสมชาย วงศ์สวัสดิ์ (ฝ่ายจัดซื้อ)",
+				CustomerCompany:   "บริษัท สยามลอจิสติกส์ จำกัด (สาขาบางนา)",
+				CustomerPhone:     "081-234-5678",
+				ShippingAddress:   "88/9 ถ.เทพรัตน แขวงบางนาเหนือ เขตบางนา กรุงเทพฯ 10260",
+				TaxID:             "0105561098765",
+				NeedsTaxInvoice:   true,
+				SourceChannel:     "LINE OA",
+				RawChatText:       "พี่ครับ สั่งสายแลน cat6 10 เมตร 5 เส้น กับปลั๊กพ่วงกันไฟกระชาก 2 อัน ส่งออฟฟิศบางนา ขอใบกำกับภาษีด้วยครับ",
+				ExtractionEngine:  "Hybrid Semantic Parser v2",
+				ExtractionLatency: 42,
+				SubTotal:          2225.00,
+				VatAmount:         155.75,
+				GrandTotal:        2380.75,
+				Status:            "CONFIRMED",
+				Notes:             "ขอใบกำกับภาษีเต็มรูปแบบ ส่งช่วงเช้า",
+				CreatedAt:         time.Now().Add(-3 * time.Hour),
+				Items: []models.OrderItem{
+					{
+						ProductID:       cat6.ID,
+						SKU:             cat6.SKU,
+						ProductName:     cat6.Name,
+						Unit:            cat6.Unit,
+						Quantity:        5,
+						UnitPrice:       cat6.UnitPrice,
+						LineTotal:       5 * cat6.UnitPrice,
+						OriginalRawText: "สายแลน cat6 10 เมตร 5 เส้น",
+						MatchConfidence: 0.99,
+					},
+					{
+						ProductID:       surge.ID,
+						SKU:             surge.SKU,
+						ProductName:     surge.Name,
+						Unit:            surge.Unit,
+						Quantity:        2,
+						UnitPrice:       surge.UnitPrice,
+						LineTotal:       2 * surge.UnitPrice,
+						OriginalRawText: "ปลั๊กพ่วงกันไฟกระชาก 2 อัน",
+						MatchConfidence: 0.97,
+					},
+				},
+			},
+			{
+				OrderNumber:       "ORD-20261107-002",
+				IdempotencyKey:    "seed-order-002",
+				CustomerName:      "คุณแพรวา (ผู้จัดการร้าน)",
+				CustomerCompany:   "Koffee Haus Roastery",
+				CustomerPhone:     "089-876-5432",
+				ShippingAddress:   "124 ซ.สุขุมวิท 55 (ทองหล่อ) เขตวัฒนา กรุงเทพฯ 10110",
+				NeedsTaxInvoice:   false,
+				SourceChannel:     "LINE OA",
+				RawChatText:       "รับสลิปใบเสร็จ 80mm 4 แพ็คค่ะ ส่งสาขาทองหล่อเหมือนเดิม",
+				ExtractionEngine:  "Hybrid Semantic Parser v2",
+				ExtractionLatency: 28,
+				SubTotal:          1400.00,
+				VatAmount:         98.00,
+				GrandTotal:        1498.00,
+				Status:            "CONFIRMED",
+				Notes:             "ฝากไว้ที่เคาน์เตอร์บาริสต้าได้เลย",
+				CreatedAt:         time.Now().Add(-1 * time.Hour),
+				Items: []models.OrderItem{
+					{
+						ProductID:       therm.ID,
+						SKU:             therm.SKU,
+						ProductName:     therm.Name,
+						Unit:            therm.Unit,
+						Quantity:        4,
+						UnitPrice:       therm.UnitPrice,
+						LineTotal:       4 * therm.UnitPrice,
+						OriginalRawText: "สลิปใบเสร็จ 80mm 4 แพ็ค",
+						MatchConfidence: 0.98,
+					},
+				},
+			},
+		}
+
+		for i := range sampleOrders {
+			if err := tx.Create(&sampleOrders[i]).Error; err != nil {
+				return err
+			}
+		}
+
+		movements := []models.StockMovement{
+			{
+				ProductID:    cat6.ID,
+				SKU:          cat6.SKU,
+				ProductName:  cat6.Name,
+				ChangeQty:    -5,
+				BalanceAfter: cat6.Stock,
+				Reason:       "Order Confirmed",
+				ReferenceID:  "ORD-20261107-001",
+				CreatedAt:    time.Now().Add(-3 * time.Hour),
+			},
+			{
+				ProductID:    surge.ID,
+				SKU:          surge.SKU,
+				ProductName:  surge.Name,
+				ChangeQty:    -2,
+				BalanceAfter: surge.Stock,
+				Reason:       "Order Confirmed",
+				ReferenceID:  "ORD-20261107-001",
+				CreatedAt:    time.Now().Add(-3 * time.Hour),
+			},
+			{
+				ProductID:    therm.ID,
+				SKU:          therm.SKU,
+				ProductName:  therm.Name,
+				ChangeQty:    -4,
+				BalanceAfter: therm.Stock,
+				Reason:       "Order Confirmed",
+				ReferenceID:  "ORD-20261107-002",
+				CreatedAt:    time.Now().Add(-1 * time.Hour),
+			},
+		}
+
+		return tx.Create(&movements).Error
+	})
+}
