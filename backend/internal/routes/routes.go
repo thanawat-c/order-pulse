@@ -35,6 +35,7 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 		api.POST("/orders/confirm", handler.ConfirmOrder)
 		api.GET("/orders", handler.GetOrders)
 		api.GET("/orders/:id", handler.GetOrderByID)
+		api.POST("/orders/:id/cancel", handler.CancelOrder)
 	}
 
 	return r

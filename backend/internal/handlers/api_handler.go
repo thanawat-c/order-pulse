@@ -166,6 +166,37 @@ func (h *APIHandler) GetOrderByID(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"order": order})
 }
 
+type cancelOrderRequest struct {
+	Reason string `json:"reason"`
+}
+
+func (h *APIHandler) CancelOrder(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	var req cancelOrderRequest
+	_ = c.ShouldBindJSON(&req)
+
+	order, err := h.orderService.CancelOrder(uint(idVal), req.Reason)
+	if err != nil {
+		if errors.Is(err, services.ErrOrderNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, services.ErrOrderAlreadyCancelled) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "ORDER_ALREADY_CANCELLED"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"order": order})
+}
+
 func (h *APIHandler) ResetDemoData(c *gin.Context) {
 	if err := h.orderService.ResetDemoData(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

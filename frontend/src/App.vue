@@ -19,6 +19,7 @@ import {
   Receipt,
   PlusCircle,
   RotateCcw,
+  Ban,
 } from 'lucide-vue-next'
 import { api } from './services/api'
 import { CHAT_PRESETS } from './data/presets'
@@ -303,6 +304,22 @@ async function handleResetDemo() {
     successBanner.value = 'รีเซ็ตข้อมูลสต็อกสินค้าและประวัติการสั่งซื้อกลับเป็นค่าเริ่มต้นสำหรับ Demo เรียบร้อยแล้ว'
   } finally {
     loadingInit.value = false
+  }
+}
+
+async function handleCancelOrder(orderId: number) {
+  try {
+    const cancelled = await api.cancelOrder(orderId, 'ยกเลิกบิลและคืนสต็อกอัตโนมัติ (Admin Reversal)')
+    await loadAllData()
+    if (draftOrder.value) {
+      recalculateDraftTotals()
+    }
+    if (selectedInvoiceOrder.value && selectedInvoiceOrder.value.id === orderId) {
+      selectedInvoiceOrder.value = cancelled
+    }
+    successBanner.value = `ยกเลิกใบสั่งซื้อ ${cancelled.order_number} และคืนสต็อกสินค้ากลับเข้าคลังเรียบร้อยแล้ว!`
+  } catch (err: any) {
+    alert(err.message || 'ไม่สามารถยกเลิกใบสั่งซื้อได้')
   }
 }
 
@@ -1016,6 +1033,18 @@ onMounted(async () => {
                   {{ ord.source_channel }}
                 </span>
                 <span
+                  v-if="ord.status === 'CANCELLED'"
+                  class="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300"
+                >
+                  ยกเลิกบิล & คืนสต็อกแล้ว
+                </span>
+                <span
+                  v-else
+                  class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300"
+                >
+                  ยืนยันตัดสต็อกแล้ว
+                </span>
+                <span
                   v-if="ord.needs_tax_invoice"
                   class="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300"
                 >
@@ -1038,6 +1067,15 @@ onMounted(async () => {
               </div>
 
               <button
+                v-if="ord.status !== 'CANCELLED'"
+                @click="handleCancelOrder(ord.id)"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+              >
+                <Ban class="h-3.5 w-3.5" />
+                ยกเลิกบิล & คืนสต็อก
+              </button>
+
+              <button
                 @click="selectedInvoiceOrder = ord"
                 class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
               >
@@ -1051,6 +1089,10 @@ onMounted(async () => {
     </main>
 
     <!-- Tax Invoice & Delivery Order Modal -->
-    <InvoiceModal :order="selectedInvoiceOrder" @close="selectedInvoiceOrder = null" />
+    <InvoiceModal
+      :order="selectedInvoiceOrder"
+      @close="selectedInvoiceOrder = null"
+      @cancel-order="handleCancelOrder"
+    />
   </div>
 </template>

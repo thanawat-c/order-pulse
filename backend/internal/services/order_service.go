@@ -16,9 +16,11 @@ import (
 )
 
 var (
-	ErrEmptyOrderItems   = errors.New("order must contain at least one item")
-	ErrInsufficientStock = errors.New("insufficient stock for one or more items")
-	ErrProductNotFound   = errors.New("product not found")
+	ErrEmptyOrderItems       = errors.New("order must contain at least one item")
+	ErrInsufficientStock     = errors.New("insufficient stock for one or more items")
+	ErrProductNotFound       = errors.New("product not found")
+	ErrOrderNotFound         = errors.New("order not found")
+	ErrOrderAlreadyCancelled = errors.New("order is already cancelled")
 )
 
 type ConfirmOrderItemInput struct {
@@ -326,6 +328,84 @@ func (s *OrderService) GetOrderByID(id uint) (*models.Order, error) {
 	return &order, nil
 }
 
+// CancelOrder atomically transitions a CONFIRMED order to CANCELLED, restores stock for all line items
+// using deterministic row-level locking, and records reversal StockMovements.
+func (s *OrderService) CancelOrder(orderID uint, reason string) (*models.Order, error) {
+	if s.db.Dialector.Name() != "postgres" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+	}
+
+	var cancelledOrder models.Order
+
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Items").First(&cancelledOrder, orderID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrOrderNotFound
+			}
+			return err
+		}
+
+		if cancelledOrder.Status == "CANCELLED" {
+			return ErrOrderAlreadyCancelled
+		}
+
+		// Sort items by ProductID ascending to prevent deadlocks
+		itemsCopy := make([]models.OrderItem, len(cancelledOrder.Items))
+		copy(itemsCopy, cancelledOrder.Items)
+		sort.SliceStable(itemsCopy, func(i, j int) bool {
+			return itemsCopy[i].ProductID < itemsCopy[j].ProductID
+		})
+
+		if strings.TrimSpace(reason) == "" {
+			reason = "Order Cancelled (Stock Reversed)"
+		}
+
+		var movements []models.StockMovement
+		for _, item := range itemsCopy {
+			var prod models.Product
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&prod, item.ProductID).Error; err != nil {
+				return fmt.Errorf("%w (ID: %d)", ErrProductNotFound, item.ProductID)
+			}
+
+			newBalance := prod.Stock + item.Quantity
+			if err := tx.Model(&prod).Update("stock", newBalance).Error; err != nil {
+				return err
+			}
+
+			movements = append(movements, models.StockMovement{
+				ProductID:    prod.ID,
+				SKU:          prod.SKU,
+				ProductName:  prod.Name,
+				ChangeQty:    item.Quantity,
+				BalanceAfter: newBalance,
+				Reason:       reason,
+				ReferenceID:  cancelledOrder.OrderNumber,
+				CreatedAt:    time.Now(),
+			})
+		}
+
+		cancelledOrder.Status = "CANCELLED"
+		if err := tx.Model(&cancelledOrder).Update("status", "CANCELLED").Error; err != nil {
+			return err
+		}
+
+		if len(movements) > 0 {
+			if err := tx.Create(&movements).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &cancelledOrder, nil
+}
+
 func (s *OrderService) ResetDemoData() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -335,13 +415,13 @@ func (s *OrderService) ResetDemoData() error {
 func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
 	stats := &DashboardStats{}
 
-	s.db.Model(&models.Order{}).Count(&stats.TotalOrders)
+	s.db.Model(&models.Order{}).Where("status = ?", "CONFIRMED").Count(&stats.TotalOrders)
 	s.db.Model(&models.Product{}).Count(&stats.TotalProducts)
 	s.db.Model(&models.Product{}).Where("stock > 0 AND stock <= min_stock").Count(&stats.LowStockCount)
 	s.db.Model(&models.Product{}).Where("stock <= 0").Count(&stats.OutOfStockCount)
 
 	var orders []models.Order
-	s.db.Preload("Items").Find(&orders)
+	s.db.Preload("Items").Where("status = ?", "CONFIRMED").Find(&orders)
 
 	var totalLatency int64
 	var confSum float64

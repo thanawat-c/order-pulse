@@ -169,3 +169,51 @@ func TestConfirmOrder_ConcurrentStockProtection(t *testing.T) {
 		t.Errorf("expected final stock to be 0 (never negative), got %d", afterProd.Stock)
 	}
 }
+
+func TestCancelOrder_ReversesStockAndPreventsDoubleCancel(t *testing.T) {
+	svc := setupTestService(t)
+
+	products, _ := svc.GetProducts("NET-RJ45-100", "")
+	if len(products) == 0 {
+		t.Fatal("expected NET-RJ45-100 in catalog")
+	}
+	initialStock := products[0].Stock
+
+	order, _, err := svc.ConfirmOrder(services.ConfirmOrderRequest{
+		IdempotencyKey: "cancel-test-001",
+		CustomerName:   "คุณธนวัฒน์",
+		Items: []services.ConfirmOrderItemInput{
+			{
+				ProductID: products[0].ID,
+				Quantity:  4,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ConfirmOrder failed: %v", err)
+	}
+
+	afterDeduct, _ := svc.GetProducts("NET-RJ45-100", "")
+	if afterDeduct[0].Stock != initialStock-4 {
+		t.Fatalf("expected stock %d after deduction, got %d", initialStock-4, afterDeduct[0].Stock)
+	}
+
+	cancelled, err := svc.CancelOrder(order.ID, "ลูกค้าขอยกเลิกเพื่อเปลี่ยนสเปค")
+	if err != nil {
+		t.Fatalf("CancelOrder failed: %v", err)
+	}
+	if cancelled.Status != "CANCELLED" {
+		t.Errorf("expected order status CANCELLED, got %s", cancelled.Status)
+	}
+
+	afterCancel, _ := svc.GetProducts("NET-RJ45-100", "")
+	if afterCancel[0].Stock != initialStock {
+		t.Errorf("expected stock restored to %d after cancel, got %d", initialStock, afterCancel[0].Stock)
+	}
+
+	// Second cancel must fail with ErrOrderAlreadyCancelled and not double-restore stock
+	_, err = svc.CancelOrder(order.ID, "กดยกเลิกซ้ำ")
+	if err != services.ErrOrderAlreadyCancelled {
+		t.Errorf("expected ErrOrderAlreadyCancelled on second cancel, got %v", err)
+	}
+}

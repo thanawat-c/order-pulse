@@ -78,6 +78,17 @@ export const api = {
     }))
   },
 
+  async cancelOrder(orderId: number, reason = 'ยกเลิกบิลและคืนสต็อกโดยแอดมิน'): Promise<Order> {
+    const res = await request<{ order: Order }>(`/orders/${orderId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    })
+    return {
+      ...res.order,
+      items: res.order.items || [],
+    }
+  },
+
   resetDemoData(): Promise<{ message: string }> {
     return request<{ message: string }>('/products/reset-demo', {
       method: 'POST',

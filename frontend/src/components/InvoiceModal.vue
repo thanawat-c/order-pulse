@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Order } from '../types/order'
-import { CheckCircle2, FileText, Printer, X, Building2, Phone, MapPin, Hash } from 'lucide-vue-next'
+import { CheckCircle2, FileText, Printer, X, Building2, Phone, MapPin, Hash, Ban } from 'lucide-vue-next'
 
 defineProps<{
   order: Order | null
@@ -8,6 +8,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'cancel-order', orderId: number): void
 }>()
 
 function formatCurrency(val: number): string {
@@ -48,7 +49,17 @@ function printInvoice() {
               <h3 class="text-lg font-bold text-white">
                 {{ order.needs_tax_invoice ? 'ใบกำกับภาษี / ใบเสร็จรับเงิน (Tax Invoice)' : 'ใบยืนยันคำสั่งซื้อ / ใบส่งของ (Delivery Order)' }}
               </h3>
-              <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
+              <span
+                v-if="order.status === 'CANCELLED'"
+                class="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400"
+              >
+                <Ban class="h-3.5 w-3.5" />
+                ยกเลิกบิล & คืนสต็อกแล้ว
+              </span>
+              <span
+                v-else
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400"
+              >
                 <CheckCircle2 class="h-3.5 w-3.5" />
                 ตัดสต็อกแล้ว
               </span>
@@ -60,6 +71,14 @@ function printInvoice() {
         </div>
 
         <div class="flex items-center gap-2">
+          <button
+            v-if="order.status !== 'CANCELLED'"
+            @click="emit('cancel-order', order.id)"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+          >
+            <Ban class="h-3.5 w-3.5" />
+            ยกเลิกบิล & คืนสต็อก
+          </button>
           <button
             @click="printInvoice"
             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
