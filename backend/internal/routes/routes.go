@@ -20,6 +20,8 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 		MaxAge:           12 * time.Hour,
 	}))
 
+	r.GET("/health", handler.HealthCheck)
+
 	api := r.Group("/api/v1")
 	{
 		api.GET("/health", handler.HealthCheck)

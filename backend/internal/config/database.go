@@ -13,29 +13,67 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// ConnectDatabase initializes the database connection (PostgreSQL or embedded SQLite fallback),
-// runs schema migrations, and seeds initial B2B catalog data if empty.
+// ConnectDatabase initializes the database connection (PostgreSQL primary with connection pooling,
+// or embedded SQLite for isolated tests/fallback), runs schema migrations, and seeds initial B2B catalog data.
 func ConnectDatabase() (*gorm.DB, error) {
 	dsn := os.Getenv("DATABASE_URL")
-	var dialector gorm.Dialector
+	sqlitePath := os.Getenv("SQLITE_PATH")
 
-	if dsn != "" {
-		log.Println("📦 Connecting to PostgreSQL database...")
-		dialector = postgres.Open(dsn)
-	} else {
-		dbPath := os.Getenv("SQLITE_PATH")
-		if dbPath == "" {
-			dbPath = "orderpulse.db"
-		}
-		log.Printf("⚡ Connecting to embedded SQLite database (%s)...", dbPath)
-		dialector = sqlite.Open(dbPath)
+	var db *gorm.DB
+	var err error
+	gormCfg := &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Warn),
 	}
 
-	db, err := gorm.Open(dialector, &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Warn),
-	})
+	if dsn != "" {
+		log.Println("🐘 Connecting to PostgreSQL database...")
+		db, err = gorm.Open(postgres.Open(dsn), gormCfg)
+		if err != nil {
+			return nil, fmt.Errorf("failed to connect PostgreSQL: %w", err)
+		}
+	} else if sqlitePath != "" {
+		log.Printf("⚡ Connecting to embedded SQLite database (%s)...", sqlitePath)
+		db, err = gorm.Open(sqlite.Open(sqlitePath), gormCfg)
+		if err != nil {
+			return nil, fmt.Errorf("failed to connect SQLite: %w", err)
+		}
+	} else {
+		// Try default local PostgreSQL first before falling back to embedded SQLite
+		defaultDSN := "postgres://localhost:5432/order_pulse?sslmode=disable"
+		pgDB, pgErr := gorm.Open(postgres.Open(defaultDSN), gormCfg)
+		if pgErr == nil {
+			if sqlDB, dbErr := pgDB.DB(); dbErr == nil && sqlDB.Ping() == nil {
+				log.Println("🐘 Connected to local PostgreSQL database (order_pulse)")
+				db = pgDB
+			}
+		}
+		if db == nil {
+			log.Println("⚡ Local PostgreSQL not reachable; falling back to embedded SQLite (orderpulse.db)...")
+			db, err = gorm.Open(sqlite.Open("orderpulse.db"), gormCfg)
+			if err != nil {
+				return nil, fmt.Errorf("failed to connect fallback database: %w", err)
+			}
+		}
+	}
+
+	sqlDB, err := db.DB()
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect database: %w", err)
+		return nil, fmt.Errorf("failed to acquire underlying sql.DB: %w", err)
+	}
+
+	if db.Dialector.Name() == "postgres" {
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetConnMaxLifetime(5 * time.Minute)
+		sqlDB.SetConnMaxIdleTime(2 * time.Minute)
+	} else {
+		// SQLite best practice: serialize writes at connection pool level
+		sqlDB.SetMaxOpenConns(1)
+		sqlDB.SetMaxIdleConns(1)
+	}
+
+	if err := sqlDB.Ping(); err != nil {
+		return nil, fmt.Errorf("database ping failed: %w", err)
 	}
 
 	if err := db.AutoMigrate(

@@ -67,6 +67,14 @@ func NewOrderService(db *gorm.DB, aiExtractor *AIExtractorService) *OrderService
 	}
 }
 
+func (s *OrderService) DBHealth() (string, error) {
+	sqlDB, err := s.db.DB()
+	if err != nil {
+		return s.db.Dialector.Name(), err
+	}
+	return s.db.Dialector.Name(), sqlDB.Ping()
+}
+
 func (s *OrderService) GetProducts(search, category string) ([]models.Product, error) {
 	var products []models.Product
 	q := s.db.Model(&models.Product{}).Order("category ASC, sku ASC")

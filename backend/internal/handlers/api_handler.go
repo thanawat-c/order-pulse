@@ -20,10 +20,19 @@ func NewAPIHandler(orderService *services.OrderService) *APIHandler {
 }
 
 func (h *APIHandler) HealthCheck(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"status":  "healthy",
-		"service": "orderpulse-backend",
-		"version": "1.0.0",
+	driver, err := h.orderService.DBHealth()
+	dbStatus := "connected"
+	httpStatus := http.StatusOK
+	if err != nil {
+		dbStatus = "disconnected: " + err.Error()
+		httpStatus = http.StatusServiceUnavailable
+	}
+	c.JSON(httpStatus, gin.H{
+		"status":    "healthy",
+		"service":   "orderpulse-backend",
+		"version":   "1.0.0",
+		"database":  dbStatus,
+		"db_driver": driver,
 	})
 }
 

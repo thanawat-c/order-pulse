@@ -12,7 +12,8 @@ import (
 )
 
 func main() {
-	_ = godotenv.Load()
+	_ = godotenv.Load(".env")
+	_ = godotenv.Load("backend/.env")
 
 	db, err := config.ConnectDatabase()
 	if err != nil {
