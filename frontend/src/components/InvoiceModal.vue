@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import type { Order } from '../types/order'
-import { CheckCircle2, FileText, Printer, X, Building2, Phone, MapPin, Hash, Ban } from 'lucide-vue-next'
+import { buildLineOrderSummary } from '../utils/export'
+import { CheckCircle2, FileText, Printer, X, Building2, Phone, MapPin, Hash, Ban, Copy } from 'lucide-vue-next'
 
-defineProps<{
+const props = defineProps<{
   order: Order | null
 }>()
 
@@ -10,6 +12,17 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'cancel-order', orderId: number): void
 }>()
+
+const copiedLine = ref(false)
+
+async function copyOrderForLine() {
+  if (!props.order) return
+  await navigator.clipboard.writeText(buildLineOrderSummary(props.order))
+  copiedLine.value = true
+  setTimeout(() => {
+    copiedLine.value = false
+  }, 2000)
+}
 
 function formatCurrency(val: number): string {
   return new Intl.NumberFormat('th-TH', {
@@ -78,6 +91,13 @@ function printInvoice() {
           >
             <Ban class="h-3.5 w-3.5" />
             ยกเลิกบิล & คืนสต็อก
+          </button>
+          <button
+            @click="copyOrderForLine"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+          >
+            <Copy class="h-4 w-4" />
+            {{ copiedLine ? 'คัดลอกข้อความ LINE แล้ว!' : 'คัดลอกบิลส่ง LINE' }}
           </button>
           <button
             @click="printInvoice"

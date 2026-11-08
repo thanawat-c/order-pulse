@@ -20,9 +20,16 @@ import {
   PlusCircle,
   RotateCcw,
   Ban,
+  Copy,
+  Download,
 } from 'lucide-vue-next'
 import { api } from './services/api'
 import { CHAT_PRESETS } from './data/presets'
+import {
+  buildLineDraftSummary,
+  exportOrdersToCsv,
+  exportProductsToCsv,
+} from './utils/export'
 import type {
   DashboardStats,
   Order,
@@ -58,6 +65,16 @@ const successBanner = ref('')
 const draftOrder = ref<ParseOrderResult | null>(null)
 const currentIdempotencyKey = ref('')
 const selectedInvoiceOrder = ref<Order | null>(null)
+const copiedDraftLine = ref(false)
+
+async function handleCopyDraftForLine() {
+  if (!draftOrder.value) return
+  await navigator.clipboard.writeText(buildLineDraftSummary(draftOrder.value))
+  copiedDraftLine.value = true
+  setTimeout(() => {
+    copiedDraftLine.value = false
+  }, 2000)
+}
 
 // New manual item selector
 const manualProductId = ref<number>(0)
@@ -848,20 +865,31 @@ onMounted(async () => {
               {{ confirmError }}
             </div>
 
-            <button
-              @click="handleConfirmOrder"
-              :disabled="isConfirming || draftOrder.has_stock_warnings || !draftOrder.items || draftOrder.items.length === 0"
-              class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none"
-            >
-              <CheckCircle2 class="h-4 w-4" />
-              {{
-                draftOrder.has_stock_warnings
-                  ? 'ไม่สามารถยืนยันได้เนื่องจากสต็อกไม่พอ (กรุณาปรับจำนวนหรือสลับสินค้าทดแทนด้านบน)'
-                  : isConfirming
-                    ? 'กำลังบันทึกและตัดสต็อกแบบ Atomic Transaction...'
-                    : 'ยืนยันใบสั่งซื้อ & ตัดสต็อกทันที (Confirm & Deduct Stock)'
-              }}
-            </button>
+            <div class="mt-4 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                @click="handleCopyDraftForLine"
+                :disabled="!draftOrder.items || draftOrder.items.length === 0"
+                class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+              >
+                <Copy class="h-4 w-4 text-emerald-400" />
+                {{ copiedDraftLine ? 'คัดลอกข้อความสรุปบิลแล้ว!' : 'คัดลอกสรุปบิลส่งกลับ LINE' }}
+              </button>
+
+              <button
+                @click="handleConfirmOrder"
+                :disabled="isConfirming || draftOrder.has_stock_warnings || !draftOrder.items || draftOrder.items.length === 0"
+                class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none"
+              >
+                <CheckCircle2 class="h-4 w-4" />
+                {{
+                  draftOrder.has_stock_warnings
+                    ? 'ไม่สามารถยืนยันได้เนื่องจากสต็อกไม่พอ (กรุณาปรับจำนวนหรือสลับสินค้าทดแทนด้านบน)'
+                    : isConfirming
+                      ? 'กำลังบันทึกและตัดสต็อกแบบ Atomic Transaction...'
+                      : 'ยืนยันใบสั่งซื้อ & ตัดสต็อกทันที (Confirm & Deduct Stock)'
+                }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -896,6 +924,14 @@ onMounted(async () => {
                   หมวดหมู่: {{ cat }}
                 </option>
               </select>
+
+              <button
+                @click="exportProductsToCsv(filteredProducts)"
+                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                <Download class="h-3.5 w-3.5 text-emerald-400" />
+                Export CSV
+              </button>
             </div>
           </div>
 
@@ -1006,11 +1042,19 @@ onMounted(async () => {
 
       <!-- ==================== TAB 3: CONFIRMED ORDERS & TAX INVOICES ==================== -->
       <div v-if="activeTab === 'orders'" class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-        <div class="mb-4 flex items-center justify-between">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-bold text-white">ประวัติใบสั่งซื้อและใบกำกับภาษี (Confirmed Orders)</h2>
             <p class="text-xs text-slate-400">คลิกที่ปุ่ม "ดูใบกำกับภาษี / ใบส่งของ" เพื่อตรวจสอบเอกสารและสั่งพิมพ์</p>
           </div>
+          <button
+            v-if="orders.length > 0"
+            @click="exportOrdersToCsv(orders)"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+          >
+            <Download class="h-3.5 w-3.5 text-emerald-400" />
+            Export ประวัติใบสั่งซื้อ (.CSV)
+          </button>
         </div>
 
         <div

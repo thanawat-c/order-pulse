@@ -1,0 +1,149 @@
+import type { Order, ParseOrderResult, Product } from '../types/order'
+
+function formatMoney(val: number): string {
+  return new Intl.NumberFormat('th-TH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val || 0)
+}
+
+export function buildLineDraftSummary(draft: ParseOrderResult): string {
+  const lines: string[] = [
+    `📋 สรุปรายการสั่งซื้อ (OrderPulse AI)`,
+    `ลูกค้า: ${draft.customer_name}${draft.customer_company ? ` (${draft.customer_company})` : ''}`,
+    `────────────────────`,
+  ]
+
+  draft.items.forEach((item, idx) => {
+    const statusText =
+      item.stock_status === 'IN_STOCK'
+        ? '✅ พร้อมส่ง'
+        : `⚠️ สต็อกมี ${item.available_stock} ${item.matched_product.unit}`
+    lines.push(
+      `${idx + 1}. ${item.matched_product.name} (${item.matched_product.sku})`,
+      `   จำนวน: ${item.requested_qty} ${item.matched_product.unit} × ฿${formatMoney(item.matched_product.unit_price)} = ฿${formatMoney(item.line_total)} [${statusText}]`
+    )
+  })
+
+  lines.push(
+    `────────────────────`,
+    `ยอดรวมก่อนภาษี: ฿${formatMoney(draft.sub_total)}`,
+    `ภาษีมูลค่าเพิ่ม (VAT 7%): ฿${formatMoney(draft.vat_amount)}`,
+    `💰 ยอดชำระสุทธิ: ฿${formatMoney(draft.grand_total)} บาท`,
+    `────────────────────`,
+    `📍 จัดส่งที่: ${draft.shipping_address || 'ตามที่อยู่ในระบบ'}`,
+    draft.needs_tax_invoice ? `🧾 ออกใบกำกับภาษี: ${draft.tax_id || 'แจ้งเลขผู้เสียภาษีเพิ่มเติม'}` : '',
+    `🙏 รบกวนตรวจสอบรายการและพิมพ์ "ยืนยัน" เพื่อล็อกสต็อกจัดส่งได้เลยครับ`
+  )
+
+  return lines.filter(Boolean).join('\n')
+}
+
+export function buildLineOrderSummary(order: Order): string {
+  const lines: string[] = [
+    order.status === 'CANCELLED'
+      ? `❌ ยกเลิกใบสั่งซื้อและคืนสต็อกแล้ว`
+      : `✅ ยืนยันคำสั่งซื้อและล็อกสต็อกเรียบร้อยแล้ว`,
+    `เลขที่เอกสาร: ${order.order_number}`,
+    `ลูกค้า: ${order.customer_name}${order.customer_company ? ` (${order.customer_company})` : ''}`,
+    `────────────────────`,
+  ]
+
+  order.items.forEach((item, idx) => {
+    lines.push(
+      `${idx + 1}. ${item.product_name} (${item.sku})`,
+      `   ${item.quantity} ${item.unit} × ฿${formatMoney(item.unit_price)} = ฿${formatMoney(item.line_total)}`
+    )
+  })
+
+  lines.push(
+    `────────────────────`,
+    `รวมมูลค่าสินค้า: ฿${formatMoney(order.sub_total)}`,
+    `VAT 7%: ฿${formatMoney(order.vat_amount)}`,
+    `💰 ยอดสุทธิ: ฿${formatMoney(order.grand_total)} บาท`,
+    `📍 จัดส่งที่: ${order.shipping_address}`
+  )
+
+  return lines.join('\n')
+}
+
+function downloadCsvFile(filename: string, headers: string[], rows: (string | number)[][]) {
+  const escapeCell = (val: string | number) => {
+    const str = String(val ?? '').replace(/"/g, '""')
+    return `"${str}"`
+  }
+
+  const csvContent = [
+    headers.map(escapeCell).join(','),
+    ...rows.map((r) => r.map(escapeCell).join(',')),
+  ].join('\r\n')
+
+  // Prepend UTF-8 BOM so Microsoft Excel renders Thai characters properly
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.setAttribute('download', filename)
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+export function exportProductsToCsv(products: Product[]) {
+  const headers = [
+    'SKU',
+    'ชื่อสินค้า',
+    'หมวดหมู่',
+    'หน่วยนับ',
+    'ราคาต่อหน่วย (THB)',
+    'สต็อกคงเหลือ',
+    'เกณฑ์สต็อกขั้นต่ำ',
+    'คำพ้องในแชท (Aliases)',
+  ]
+  const rows = products.map((p) => [
+    p.sku,
+    p.name,
+    p.category,
+    p.unit,
+    p.unit_price.toFixed(2),
+    p.stock,
+    p.min_stock,
+    p.aliases,
+  ])
+  downloadCsvFile(`orderpulse-inventory-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
+}
+
+export function exportOrdersToCsv(orders: Order[]) {
+  const headers = [
+    'เลขที่ใบสั่งซื้อ',
+    'สถานะ',
+    'วันที่สร้าง',
+    'ช่องทาง',
+    'ชื่อลูกค้า',
+    'บริษัท/ร้านค้า',
+    'เบอร์โทร',
+    'เลขผู้เสียภาษี',
+    'ยอดก่อนภาษี (THB)',
+    'VAT 7% (THB)',
+    'ยอดสุทธิ (THB)',
+    'จำนวนรายการสินค้า',
+    'Idempotency Key',
+  ]
+  const rows = orders.map((o) => [
+    o.order_number,
+    o.status,
+    o.created_at,
+    o.source_channel,
+    o.customer_name,
+    o.customer_company,
+    o.customer_phone,
+    o.tax_id,
+    o.sub_total.toFixed(2),
+    o.vat_amount.toFixed(2),
+    o.grand_total.toFixed(2),
+    o.items?.length || 0,
+    o.idempotency_key,
+  ])
+  downloadCsvFile(`orderpulse-orders-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
+}
