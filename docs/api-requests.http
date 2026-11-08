@@ -1,0 +1,101 @@
+### ============================================================================
+### OrderPulse AI — REST API Request Collection (VS Code REST Client / JetBrains)
+### Base URL: http://localhost:8080
+### ============================================================================
+
+@baseUrl = http://localhost:8080
+@apiV1 = {{baseUrl}}/api/v1
+
+### 1. Health Check & Database Driver Status (PostgreSQL / SQLite)
+GET {{baseUrl}}/health
+Accept: application/json
+
+---
+
+### 2. Get Operational Dashboard KPIs & Recent Stock Movement Ledger
+GET {{apiV1}}/stats
+Accept: application/json
+
+---
+
+### 3. List B2B Product Catalog (Optional filters: ?search=cat6&category=Network+%26+Cabling)
+GET {{apiV1}}/products
+Accept: application/json
+
+---
+
+### 4. Parse Unstructured Thai Chat Message (With Out-of-Stock Item & Substitute Recommendation)
+POST {{apiV1}}/orders/parse
+Content-Type: application/json
+
+{
+  "raw_chat_text": "คุณนภา บริษัท เอเพ็กซ์ โซลูชั่น จำกัด โทร 089-998-7766\nสั่งวัสดุสำนักงานเข้าสาขาอโศกค่ะ:\n- กระดาษ a4 double a 5 กล่อง\n- หมึก hp 85a 2 ตลับ\n- หัวแลน rj45 2 แพ็ค\nจัดส่ง 199 อาคารเอ็กเชนจ์ทาวเวอร์ ชั้น 12 สุขุมวิท คลองเตย กทม.\nออกใบกำกับภาษี เลขผู้เสียภาษี 0105559876543"
+}
+
+---
+
+### 5. Confirm Order & Deduct Stock Atomically (PostgreSQL SELECT ... FOR UPDATE + Idempotency-Key)
+# Re-running this request with the same Idempotency-Key returns 200 OK (idempotent_hit: true)
+# without deducting stock a second time!
+POST {{apiV1}}/orders/confirm
+Content-Type: application/json
+Idempotency-Key: demo-idem-key-2026-001
+
+{
+  "customer_name": "คุณสมชาย วงศ์สวัสดิ์",
+  "customer_company": "บริษัท สยามลอจิสติกส์ จำกัด",
+  "customer_phone": "081-234-5678",
+  "shipping_address": "88/9 ถ.เทพรัตน แขวงบางนาเหนือ เขตบางนา กรุงเทพฯ 10260",
+  "tax_id": "0105561234567",
+  "needs_tax_invoice": true,
+  "source_channel": "LINE OA",
+  "raw_chat_text": "สายแลน cat6 10 เมตร 2 เส้น ปลั๊กพ่วงกันไฟกระชาก 1 อัน",
+  "notes": "จัดส่งก่อนเที่ยง",
+  "items": [
+    {
+      "product_id": 1,
+      "quantity": 2,
+      "original_raw_text": "สายแลน cat6 10 เมตร 2 เส้น",
+      "match_confidence": 0.98
+    },
+    {
+      "product_id": 4,
+      "quantity": 1,
+      "original_raw_text": "ปลั๊กพ่วงกันไฟกระชาก 1 อัน",
+      "match_confidence": 0.96
+    }
+  ]
+}
+
+---
+
+### 6. Cancel Confirmed Order & Reverse Stock Atomically
+POST {{apiV1}}/orders/1/cancel
+Content-Type: application/json
+
+{
+  "reason": "ลูกค้าขอยกเลิกบิลเพื่อเปลี่ยนรุ่นสินค้า (คืนสต็อกอัตโนมัติ)"
+}
+
+---
+
+### 7. Manual Restock Product (+10 Units) with Audit Ledger Entry
+PATCH {{apiV1}}/products/6/stock
+Content-Type: application/json
+
+{
+  "add_quantity": 10,
+  "reason": "รับสินค้าเข้าคลังจากซัพพลายเออร์ (PO-2026-089)"
+}
+
+---
+
+### 8. List All Orders (Confirmed & Cancelled)
+GET {{apiV1}}/orders
+Accept: application/json
+
+---
+
+### 9. Reset Demo Data to Clean Baseline
+POST {{apiV1}}/products/reset-demo
+Content-Type: application/json
