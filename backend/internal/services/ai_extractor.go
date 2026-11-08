@@ -195,6 +195,7 @@ Customer Chat Message:
 		TaxID:            draft.TaxID,
 		NeedsTaxInvoice:  draft.NeedsTaxInvoice,
 		Notes:            draft.Notes,
+		Items:            make([]ParsedOrderItem, 0),
 		ExtractionEngine: fmt.Sprintf("Google Gemini (%s)", s.geminiModel),
 	}
 
@@ -316,6 +317,7 @@ func (s *AIExtractorService) parseWithHybridNLP(rawText string, catalog []models
 		CustomerPhone:    "-",
 		ShippingAddress:  "จัดส่งตามที่อยู่เดิมในระบบ",
 		NeedsTaxInvoice:  false,
+		Items:            make([]ParsedOrderItem, 0),
 		ExtractionEngine: "OrderPulse Hybrid Semantic NLP Engine",
 	}
 

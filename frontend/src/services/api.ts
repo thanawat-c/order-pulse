@@ -24,8 +24,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getStats(): Promise<DashboardStats> {
-    return request<DashboardStats>('/stats')
+  async getStats(): Promise<DashboardStats> {
+    const res = await request<DashboardStats>('/stats')
+    return {
+      ...res,
+      recent_movements: res.recent_movements || [],
+    }
   },
 
   async getProducts(search = '', category = ''): Promise<Product[]> {
@@ -34,7 +38,7 @@ export const api = {
     if (category && category !== 'ALL') params.set('category', category)
     const q = params.toString() ? `?${params.toString()}` : ''
     const res = await request<{ products: Product[] }>(`/products${q}`)
-    return res.products
+    return res.products || []
   },
 
   async restockProduct(productId: number, addQuantity: number, reason = 'Manual Restock'): Promise<Product> {
@@ -45,11 +49,15 @@ export const api = {
     return res.product
   },
 
-  parseChatOrder(rawChatText: string): Promise<ParseOrderResult> {
-    return request<ParseOrderResult>('/orders/parse', {
+  async parseChatOrder(rawChatText: string): Promise<ParseOrderResult> {
+    const res = await request<ParseOrderResult>('/orders/parse', {
       method: 'POST',
       body: JSON.stringify({ raw_chat_text: rawChatText }),
     })
+    return {
+      ...res,
+      items: res.items || [],
+    }
   },
 
   confirmOrder(payload: ConfirmOrderPayload): Promise<{ order: Order; idempotent_hit: boolean }> {
@@ -64,7 +72,10 @@ export const api = {
 
   async getOrders(): Promise<Order[]> {
     const res = await request<{ orders: Order[] }>('/orders')
-    return res.orders
+    return (res.orders || []).map((o) => ({
+      ...o,
+      items: o.items || [],
+    }))
   },
 
   resetDemoData(): Promise<{ message: string }> {

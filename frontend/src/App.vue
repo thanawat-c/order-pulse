@@ -657,7 +657,10 @@ onMounted(async () => {
             </div>
 
             <!-- Matched Order Line Items -->
-            <div class="mb-4 space-y-3">
+            <div v-if="!draftOrder.items || draftOrder.items.length === 0" class="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-300">
+              ไม่พบชื่อสินค้าที่ตรงกับคลังสินค้าในข้อความแชท สามารถเลือกเพิ่มสินค้าจากแถบด้านล่าง หรือคลิกปุ่ม Sample Scenarios ทางซ้ายมือได้เลยครับ
+            </div>
+            <div v-else class="mb-4 space-y-3">
               <div
                 v-for="(item, idx) in draftOrder.items"
                 :key="idx"
@@ -830,7 +833,7 @@ onMounted(async () => {
 
             <button
               @click="handleConfirmOrder"
-              :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
+              :disabled="isConfirming || draftOrder.has_stock_warnings || !draftOrder.items || draftOrder.items.length === 0"
               class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none"
             >
               <CheckCircle2 class="h-4 w-4" />
