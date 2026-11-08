@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/thanawat-c/order-pulse/backend/internal/config"
 	"github.com/thanawat-c/order-pulse/backend/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -101,15 +103,20 @@ func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error)
 	return s.aiExtractor.ParseChatOrder(rawText, catalog)
 }
 
-// ConfirmOrder atomically validates stock, prevents duplicate billing via IdempotencyKey,
+// ConfirmOrder atomically validates stock using row-level locking (SELECT ... FOR UPDATE)
+// with deterministic lock ordering to prevent deadlocks, prevents duplicate billing via IdempotencyKey,
 // deducts inventory, creates the confirmed Order, and logs StockMovements.
 func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, bool, error) {
 	if len(req.Items) == 0 {
 		return nil, false, ErrEmptyOrderItems
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// Only use process-level mutex when running on embedded SQLite;
+	// PostgreSQL uses native ACID row-level locking (SELECT ... FOR UPDATE) across instances.
+	if s.db.Dialector.Name() != "postgres" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+	}
 
 	idemKey := strings.TrimSpace(req.IdempotencyKey)
 	if idemKey == "" {
@@ -122,20 +129,40 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 		}
 	}
 
+	// Sort items by ProductID ascending to guarantee deterministic lock acquisition order
+	// and prevent deadlocks under concurrent multi-item transactions.
+	sortedItems := make([]ConfirmOrderItemInput, len(req.Items))
+	copy(sortedItems, req.Items)
+	sort.SliceStable(sortedItems, func(i, j int) bool {
+		return sortedItems[i].ProductID < sortedItems[j].ProductID
+	})
+
 	var confirmedOrder models.Order
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
+		// Re-check idempotency key inside transaction to guard against concurrent duplicate submissions
+		var existingInTx models.Order
+		if err := tx.Preload("Items").Where("idempotency_key = ?", idemKey).First(&existingInTx).Error; err == nil {
+			confirmedOrder = existingInTx
+			return nil
+		}
+
 		var orderItems []models.OrderItem
 		var movements []models.StockMovement
 		var subTotal float64
 
 		var seqCount int64
 		tx.Model(&models.Order{}).Count(&seqCount)
-		orderNumber := fmt.Sprintf("ORD-%s-%03d", time.Now().Format("20060102"), seqCount+1)
+		orderNumber := fmt.Sprintf("ORD-%s-%03d-%s",
+			time.Now().Format("20060102"),
+			seqCount+1,
+			strings.ToUpper(uuid.NewString()[:4]),
+		)
 
-		for _, itemInput := range req.Items {
+		for _, itemInput := range sortedItems {
 			var prod models.Product
-			if err := tx.First(&prod, itemInput.ProductID).Error; err != nil {
+			// Acquire pessimistic row-level lock (SELECT ... FOR UPDATE) on the product row
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&prod, itemInput.ProductID).Error; err != nil {
 				return fmt.Errorf("%w (ID: %d)", ErrProductNotFound, itemInput.ProductID)
 			}
 
@@ -243,12 +270,14 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 }
 
 func (s *OrderService) AdjustProductStock(productID uint, addQty int, reason string) (*models.Product, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if s.db.Dialector.Name() != "postgres" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+	}
 
 	var updated models.Product
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.First(&updated, productID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&updated, productID).Error; err != nil {
 			return ErrProductNotFound
 		}
 		newStock := updated.Stock + addQty

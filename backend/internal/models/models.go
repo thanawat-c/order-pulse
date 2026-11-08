@@ -10,7 +10,7 @@ type Product struct {
 	Category    string    `gorm:"size:100;index;not null" json:"category"`
 	Unit        string    `gorm:"size:50;not null" json:"unit"`
 	UnitPrice   float64   `gorm:"not null" json:"unit_price"`
-	Stock       int       `gorm:"not null;default:0" json:"stock"`
+	Stock       int       `gorm:"not null;default:0;check:stock >= 0" json:"stock"`
 	MinStock    int       `gorm:"not null;default:5" json:"min_stock"`
 	Aliases     string    `gorm:"type:text" json:"aliases"` // Comma-separated common chat nicknames/typos
 	Description string    `gorm:"type:text" json:"description"`
