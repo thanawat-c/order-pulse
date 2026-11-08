@@ -38,6 +38,7 @@ import type {
   Product,
 } from './types/order'
 import InvoiceModal from './components/InvoiceModal.vue'
+import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
 
 const activeTab = ref<'workbench' | 'inventory' | 'orders'>('workbench')
 
@@ -896,6 +897,8 @@ onMounted(async () => {
 
       <!-- ==================== TAB 2: INVENTORY & AUDIT LEDGER ==================== -->
       <div v-if="activeTab === 'inventory'" class="space-y-6">
+        <ConcurrencySimulator :products="products" @refresh="loadAllData" />
+
         <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>

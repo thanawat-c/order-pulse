@@ -1,0 +1,168 @@
+package handlers_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/thanawat-c/order-pulse/backend/internal/config"
+	"github.com/thanawat-c/order-pulse/backend/internal/handlers"
+	"github.com/thanawat-c/order-pulse/backend/internal/routes"
+	"github.com/thanawat-c/order-pulse/backend/internal/services"
+)
+
+func setupTestRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+
+	tmpFile := fmt.Sprintf("test_http_%s.db", t.Name())
+	_ = os.Remove(tmpFile)
+	t.Cleanup(func() {
+		_ = os.Remove(tmpFile)
+	})
+	_ = os.Setenv("SQLITE_PATH", tmpFile)
+	_ = os.Setenv("DATABASE_URL", "")
+	_ = os.Setenv("GEMINI_API_KEY", "")
+
+	db, err := config.ConnectDatabase()
+	if err != nil {
+		t.Fatalf("failed to connect test db: %v", err)
+	}
+
+	aiExtractor := services.NewAIExtractorService()
+	orderService := services.NewOrderService(db, aiExtractor)
+	apiHandler := handlers.NewAPIHandler(orderService)
+
+	return routes.SetupRouter(apiHandler)
+}
+
+func TestHealthAndStatsEndpoints(t *testing.T) {
+	router := setupTestRouter(t)
+
+	// 1. GET /health
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/health", nil)
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK on /health, got %d", w.Code)
+	}
+
+	var healthResp map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &healthResp)
+	if healthResp["database"] != "connected" {
+		t.Errorf("expected database=connected, got %v", healthResp["database"])
+	}
+
+	// 2. GET /api/v1/stats
+	w2 := httptest.NewRecorder()
+	req2, _ := http.NewRequest("GET", "/api/v1/stats", nil)
+	router.ServeHTTP(w2, req2)
+
+	if w2.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK on /api/v1/stats, got %d", w2.Code)
+	}
+}
+
+func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
+	router := setupTestRouter(t)
+
+	// 1. POST /api/v1/orders/parse
+	parseBody := map[string]string{
+		"raw_chat_text": "คุณสมชาย บจก. ไทยซัพพลาย โทร 081-234-5678 สั่ง สายแลน cat6 10 เมตร 3 เส้น ขอใบกำกับภาษี เลขผู้เสียภาษี 0105561234567",
+	}
+	rawBytes, _ := json.Marshal(parseBody)
+	wParse := httptest.NewRecorder()
+	reqParse, _ := http.NewRequest("POST", "/api/v1/orders/parse", bytes.NewReader(rawBytes))
+	reqParse.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wParse, reqParse)
+
+	if wParse.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from /orders/parse, got %d: %s", wParse.Code, wParse.Body.String())
+	}
+
+	var parsed services.ParseOrderResult
+	if err := json.Unmarshal(wParse.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("failed to decode parse response: %v", err)
+	}
+	if len(parsed.Items) == 0 {
+		t.Fatalf("expected at least 1 matched item from parse endpoint")
+	}
+
+	firstProdID := parsed.Items[0].MatchedProduct.ID
+
+	// 2. POST /api/v1/orders/confirm (First request -> 201 Created)
+	confirmPayload := services.ConfirmOrderRequest{
+		CustomerName:    parsed.CustomerName,
+		CustomerCompany: parsed.CustomerCompany,
+		CustomerPhone:   parsed.CustomerPhone,
+		TaxID:           parsed.TaxID,
+		NeedsTaxInvoice: parsed.NeedsTaxInvoice,
+		Items: []services.ConfirmOrderItemInput{
+			{
+				ProductID: firstProdID,
+				Quantity:  3,
+			},
+		},
+	}
+	confirmBytes, _ := json.Marshal(confirmPayload)
+
+	wConfirm1 := httptest.NewRecorder()
+	reqConfirm1, _ := http.NewRequest("POST", "/api/v1/orders/confirm", bytes.NewReader(confirmBytes))
+	reqConfirm1.Header.Set("Content-Type", "application/json")
+	reqConfirm1.Header.Set("Idempotency-Key", "http-test-idem-001")
+	router.ServeHTTP(wConfirm1, reqConfirm1)
+
+	if wConfirm1.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created on first confirm, got %d: %s", wConfirm1.Code, wConfirm1.Body.String())
+	}
+
+	// 3. POST /api/v1/orders/confirm with same Idempotency-Key -> 200 OK (idempotent_hit: true)
+	wConfirm2 := httptest.NewRecorder()
+	reqConfirm2, _ := http.NewRequest("POST", "/api/v1/orders/confirm", bytes.NewReader(confirmBytes))
+	reqConfirm2.Header.Set("Content-Type", "application/json")
+	reqConfirm2.Header.Set("Idempotency-Key", "http-test-idem-001")
+	router.ServeHTTP(wConfirm2, reqConfirm2)
+
+	if wConfirm2.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK on idempotent replay, got %d", wConfirm2.Code)
+	}
+
+	var confirmResp struct {
+		Order struct {
+			ID     uint   `json:"id"`
+			Status string `json:"status"`
+		} `json:"order"`
+		IdempotentHit bool `json:"idempotent_hit"`
+	}
+	_ = json.Unmarshal(wConfirm2.Body.Bytes(), &confirmResp)
+	if !confirmResp.IdempotentHit {
+		t.Errorf("expected idempotent_hit=true on replay")
+	}
+
+	// 4. POST /api/v1/orders/:id/cancel -> 200 OK
+	cancelURL := fmt.Sprintf("/api/v1/orders/%d/cancel", confirmResp.Order.ID)
+	wCancel1 := httptest.NewRecorder()
+	reqCancel1, _ := http.NewRequest("POST", cancelURL, bytes.NewReader([]byte(`{"reason":"Test HTTP cancel"}`)))
+	reqCancel1.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wCancel1, reqCancel1)
+
+	if wCancel1.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK on cancel, got %d: %s", wCancel1.Code, wCancel1.Body.String())
+	}
+
+	// 5. Second cancel -> 409 Conflict
+	wCancel2 := httptest.NewRecorder()
+	reqCancel2, _ := http.NewRequest("POST", cancelURL, bytes.NewReader([]byte(`{}`)))
+	reqCancel2.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wCancel2, reqCancel2)
+
+	if wCancel2.Code != http.StatusConflict {
+		t.Fatalf("expected 409 Conflict on duplicate cancel, got %d", wCancel2.Code)
+	}
+}
