@@ -235,10 +235,17 @@ func DefaultProducts() []models.Product {
 func SeedInitialData(db *gorm.DB, forceReset bool) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if forceReset {
-			tx.Exec("DELETE FROM order_items")
-			tx.Exec("DELETE FROM orders")
-			tx.Exec("DELETE FROM stock_movements")
-			tx.Exec("DELETE FROM products")
+			if tx.Dialector.Name() == "postgres" {
+				if err := tx.Exec("TRUNCATE TABLE order_items, orders, stock_movements, products RESTART IDENTITY CASCADE").Error; err != nil {
+					return err
+				}
+			} else {
+				tx.Exec("DELETE FROM order_items")
+				tx.Exec("DELETE FROM orders")
+				tx.Exec("DELETE FROM stock_movements")
+				tx.Exec("DELETE FROM products")
+				tx.Exec("DELETE FROM sqlite_sequence")
+			}
 		}
 
 		var count int64
