@@ -47,68 +47,68 @@ function printInvoice() {
 <template>
   <div
     v-if="order"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
     @click.self="emit('close')"
   >
-    <div class="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+    <div class="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-7 shadow-2xl">
       <!-- Header Actions -->
-      <div class="mb-6 flex items-center justify-between border-b border-slate-800 pb-4">
-        <div class="flex items-center gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+      <div class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div class="flex items-center gap-3.5">
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
             <FileText class="h-5 w-5" />
           </div>
           <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-lg font-bold text-white">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h3 class="text-lg font-bold text-slate-900">
                 {{ order.needs_tax_invoice ? 'ใบกำกับภาษี / ใบเสร็จรับเงิน (Tax Invoice)' : 'ใบยืนยันคำสั่งซื้อ / ใบส่งของ (Delivery Order)' }}
               </h3>
               <span
                 v-if="order.status === 'CANCELLED'"
-                class="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400"
+                class="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-600 ring-1 ring-rose-200"
               >
                 <Ban class="h-3.5 w-3.5" />
                 ยกเลิกบิล & คืนสต็อกแล้ว
               </span>
               <span
                 v-else
-                class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400"
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"
               >
                 <CheckCircle2 class="h-3.5 w-3.5" />
                 ตัดสต็อกแล้ว
               </span>
             </div>
-            <p class="text-xs text-slate-400">
-              เลขที่เอกสาร: <span class="font-mono text-slate-200">{{ order.order_number }}</span> • วันที่: {{ formatDate(order.created_at) }}
+            <p class="mt-0.5 text-xs text-slate-500">
+              เลขที่เอกสาร: <span class="font-mono font-semibold text-slate-800">{{ order.order_number }}</span> • วันที่: {{ formatDate(order.created_at) }}
             </p>
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             v-if="order.status !== 'CANCELLED'"
             @click="emit('cancel-order', order.id)"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
           >
             <Ban class="h-3.5 w-3.5" />
             ยกเลิกบิล & คืนสต็อก
           </button>
           <button
             @click="copyOrderForLine"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
           >
             <Copy class="h-4 w-4" />
-            {{ copiedLine ? 'คัดลอกข้อความ LINE แล้ว!' : 'คัดลอกบิลส่ง LINE' }}
+            {{ copiedLine ? 'คัดลอกข้อความแล้ว!' : 'คัดลอกบิลส่ง LINE' }}
           </button>
           <button
             @click="printInvoice"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
           >
             <Printer class="h-4 w-4" />
             พิมพ์เอกสาร
           </button>
           <button
             @click="emit('close')"
-            class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X class="h-5 w-5" />
           </button>
@@ -116,69 +116,69 @@ function printInvoice() {
       </div>
 
       <!-- Customer & Order Metadata -->
-      <div class="mb-6 grid grid-cols-1 gap-4 rounded-xl border border-slate-800/90 bg-slate-950/60 p-4 md:grid-cols-2">
+      <div class="mb-6 grid grid-cols-1 gap-6 rounded-xl border border-slate-200 bg-slate-50/70 p-5 md:grid-cols-2">
         <div class="space-y-1.5 text-sm">
-          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">ข้อมูลลูกค้า / ผู้ซื้อ</div>
-          <div class="font-semibold text-white">{{ order.customer_name }}</div>
-          <div class="flex items-center gap-1.5 text-slate-300">
-            <Building2 class="h-3.5 w-3.5 text-slate-400" />
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">ข้อมูลลูกค้า / ผู้ซื้อ</div>
+          <div class="text-base font-bold text-slate-900">{{ order.customer_name }}</div>
+          <div class="flex items-center gap-2 text-slate-600">
+            <Building2 class="h-4 w-4 text-slate-400" />
             <span>{{ order.customer_company || '-' }}</span>
           </div>
-          <div class="flex items-center gap-1.5 text-slate-300">
-            <Phone class="h-3.5 w-3.5 text-slate-400" />
+          <div class="flex items-center gap-2 text-slate-600">
+            <Phone class="h-4 w-4 text-slate-400" />
             <span>{{ order.customer_phone || '-' }}</span>
           </div>
-          <div v-if="order.tax_id" class="flex items-center gap-1.5 text-emerald-300">
-            <Hash class="h-3.5 w-3.5" />
-            <span class="font-mono text-xs">เลขผู้เสียภาษี: {{ order.tax_id }}</span>
+          <div v-if="order.tax_id" class="flex items-center gap-2 pt-1 font-medium text-indigo-700">
+            <Hash class="h-4 w-4" />
+            <span class="font-mono text-xs">เลขประจำตัวผู้เสียภาษี: {{ order.tax_id }}</span>
           </div>
         </div>
 
         <div class="space-y-1.5 text-sm">
-          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">สถานที่จัดส่ง & ระบบประมวลผล</div>
-          <div class="flex items-start gap-1.5 text-slate-300">
-            <MapPin class="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">สถานที่จัดส่ง & ข้อมูลอ้างอิง</div>
+          <div class="flex items-start gap-2 text-slate-700">
+            <MapPin class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
             <span>{{ order.shipping_address || 'จัดส่งตามที่อยู่ในระบบ' }}</span>
           </div>
-          <div class="pt-1 text-xs text-slate-400">
-            Idempotency Key: <span class="font-mono text-slate-300">{{ order.idempotency_key }}</span>
+          <div class="pt-2 text-xs text-slate-500">
+            Idempotency Key: <span class="font-mono text-slate-700">{{ order.idempotency_key }}</span>
           </div>
-          <div class="text-xs text-slate-400">
-            AI Engine: <span class="text-indigo-300">{{ order.extraction_engine }} ({{ order.extraction_latency_ms }} ms)</span>
+          <div class="text-xs text-slate-500">
+            ประมวลผลด้วย: <span class="font-medium text-indigo-600">{{ order.extraction_engine }} ({{ order.extraction_latency_ms }} ms)</span>
           </div>
         </div>
       </div>
 
       <!-- Line Items Table -->
-      <div class="mb-6 overflow-hidden rounded-xl border border-slate-800">
+      <div class="mb-6 overflow-hidden rounded-xl border border-slate-200">
         <table class="w-full text-left text-sm">
-          <thead class="bg-slate-800/70 text-xs uppercase text-slate-400">
+          <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
             <tr>
               <th class="px-4 py-3">#</th>
-              <th class="px-4 py-3">รหัสสินค้า (SKU)</th>
+              <th class="px-4 py-3">รหัส SKU</th>
               <th class="px-4 py-3">รายการสินค้า</th>
               <th class="px-4 py-3 text-right">จำนวน</th>
               <th class="px-4 py-3 text-right">ราคา/หน่วย</th>
-              <th class="px-4 py-3 text-right">รวมเป็นเงิน</th>
+              <th class="px-4 py-3 text-right">จำนวนเงิน</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-800/80 bg-slate-950/40">
+          <tbody class="divide-y divide-slate-200 bg-white">
             <tr v-for="(item, idx) in order.items" :key="item.id">
-              <td class="px-4 py-3 text-slate-400">{{ idx + 1 }}</td>
-              <td class="px-4 py-3 font-mono text-xs font-semibold text-indigo-300">{{ item.sku }}</td>
-              <td class="px-4 py-3">
-                <div class="font-medium text-white">{{ item.product_name }}</div>
-                <div v-if="item.original_raw_text" class="text-xs text-slate-400">
-                  จากข้อความแชท: "{{ item.original_raw_text }}"
+              <td class="px-4 py-3.5 text-slate-400">{{ idx + 1 }}</td>
+              <td class="px-4 py-3.5 font-mono text-xs font-bold text-indigo-600">{{ item.sku }}</td>
+              <td class="px-4 py-3.5">
+                <div class="font-semibold text-slate-900">{{ item.product_name }}</div>
+                <div v-if="item.original_raw_text" class="text-xs text-slate-500">
+                  จากแชท: "{{ item.original_raw_text }}"
                 </div>
               </td>
-              <td class="px-4 py-3 text-right font-mono text-slate-200">
+              <td class="px-4 py-3.5 text-right font-mono font-medium text-slate-700">
                 {{ item.quantity }} {{ item.unit }}
               </td>
-              <td class="px-4 py-3 text-right font-mono text-slate-300">
+              <td class="px-4 py-3.5 text-right font-mono text-slate-600">
                 ฿{{ formatCurrency(item.unit_price) }}
               </td>
-              <td class="px-4 py-3 text-right font-mono font-semibold text-white">
+              <td class="px-4 py-3.5 text-right font-mono font-bold text-slate-900">
                 ฿{{ formatCurrency(item.line_total) }}
               </td>
             </tr>
@@ -187,25 +187,25 @@ function printInvoice() {
       </div>
 
       <!-- Totals & Raw Chat Proof -->
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 md:col-span-7">
-          <div class="mb-1 text-xs font-semibold text-slate-400">ข้อความแชทต้นฉบับจากลูกค้า ({{ order.source_channel }}):</div>
-          <p class="whitespace-pre-line text-xs italic text-slate-300">"{{ order.raw_chat_text }}"</p>
-          <div v-if="order.notes" class="mt-2 border-t border-slate-800/80 pt-2 text-xs text-amber-300">
+      <div class="grid grid-cols-1 gap-6 md:grid-cols-12">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 md:col-span-7">
+          <div class="mb-1.5 text-xs font-bold text-slate-500">ข้อความแชทต้นฉบับจากลูกค้า ({{ order.source_channel }}):</div>
+          <p class="whitespace-pre-line text-xs leading-relaxed text-slate-600">"{{ order.raw_chat_text }}"</p>
+          <div v-if="order.notes" class="mt-3 border-t border-slate-200 pt-2 text-xs font-medium text-amber-700">
             หมายเหตุ: {{ order.notes }}
           </div>
         </div>
 
-        <div class="space-y-2 rounded-xl border border-slate-800 bg-slate-950/80 p-4 md:col-span-5">
-          <div class="flex justify-between text-sm text-slate-300">
+        <div class="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 md:col-span-5">
+          <div class="flex justify-between text-sm text-slate-600">
             <span>รวมมูลค่าสินค้า (Subtotal)</span>
-            <span class="font-mono">฿{{ formatCurrency(order.sub_total) }}</span>
+            <span class="font-mono font-medium text-slate-900">฿{{ formatCurrency(order.sub_total) }}</span>
           </div>
-          <div class="flex justify-between text-sm text-slate-300">
+          <div class="flex justify-between text-sm text-slate-600">
             <span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
-            <span class="font-mono">฿{{ formatCurrency(order.vat_amount) }}</span>
+            <span class="font-mono font-medium text-slate-900">฿{{ formatCurrency(order.vat_amount) }}</span>
           </div>
-          <div class="flex justify-between border-t border-slate-800 pt-2 text-base font-bold text-emerald-400">
+          <div class="flex justify-between border-t border-slate-200 pt-2.5 text-base font-bold text-indigo-700">
             <span>ยอดสุทธิ (Grand Total)</span>
             <span class="font-mono">฿{{ formatCurrency(order.grand_total) }}</span>
           </div>
@@ -214,4 +214,3 @@ function printInvoice() {
     </div>
   </div>
 </template>
-

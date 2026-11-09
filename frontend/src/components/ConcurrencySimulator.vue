@@ -80,7 +80,6 @@ async function runIdempotencyTest() {
 }
 
 async function runConcurrencyRaceTest() {
-  // Pick a product with low stock (1..8) or any available product
   const target =
     props.products.find((p) => p.stock > 0 && p.stock <= 8) ||
     props.products.find((p) => p.stock > 0)
@@ -91,7 +90,6 @@ async function runConcurrencyRaceTest() {
   testSummary.value = ''
 
   const initialStock = target.stock
-  // Each worker requests 2 units (or 1 if stock == 1) so 6 concurrent workers exceed available stock!
   const qtyPerWorker = Math.max(1, Math.ceil(initialStock / 2))
   const workers = 5
 
@@ -152,51 +150,51 @@ async function runConcurrencyRaceTest() {
 </script>
 
 <template>
-  <div class="rounded-2xl border border-indigo-500/30 bg-slate-900/90 p-5 shadow-xl">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/60 via-white to-emerald-50/40 p-6 shadow-xs">
+    <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <div class="flex items-center gap-2">
-          <span class="rounded-lg bg-indigo-500/20 p-1.5 text-indigo-400">
+        <div class="flex items-center gap-2.5">
+          <span class="rounded-lg bg-indigo-600 p-1.5 text-white shadow-xs">
             <Zap class="h-4 w-4" />
           </span>
-          <h3 class="text-sm font-bold text-white">
-            ห้องทดลองจำลองสถานการณ์วิกฤต (Idempotency & PostgreSQL Row-Level Lock Simulator)
+          <h3 class="text-base font-bold text-slate-900">
+            จำลองสถานการณ์วิกฤต (Idempotency & PostgreSQL Row-Level Lock Simulator)
           </h3>
         </div>
-        <p class="mt-1 text-xs text-slate-400">
-          กดปุ่มด้านล่างเพื่อยิง API จริงทดสอบว่าเมื่อกดยืนยันซ้ำ หรือแอดมินหลายคนแย่งตัดสต็อกพร้อมกัน ระบบป้องกันการตัดสต็อกเบิ้ลและป้องกันสต็อกติดลบได้จริง
+        <p class="mt-1 text-xs text-slate-600">
+          กดปุ่มเพื่อยิง API จริงทดสอบการกดยืนยันซ้ำซ้อน หรือจำลองแอดมิน 5 คนแย่งตัดสต็อกพร้อมกันผ่าน PostgreSQL <code class="rounded bg-slate-200/70 px-1.5 py-0.5 text-slate-800">SELECT ... FOR UPDATE</code>
         </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5">
         <button
           @click="runIdempotencyTest"
           :disabled="isRunning || products.length === 0"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-xs font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-50 disabled:opacity-50"
         >
           <RefreshCw v-if="isRunning" class="h-3.5 w-3.5 animate-spin" />
-          <CheckCircle2 v-else class="h-3.5 w-3.5" />
+          <CheckCircle2 v-else class="h-3.5 w-3.5 text-emerald-600" />
           1. ทดสอบยิงซ้ำ 5 ครั้ง (Idempotency-Key)
         </button>
 
         <button
           @click="runConcurrencyRaceTest"
           :disabled="isRunning || products.length === 0"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
+          class="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-xs font-semibold text-amber-800 shadow-2xs transition hover:bg-amber-50 disabled:opacity-50"
         >
-          <ShieldAlert class="h-3.5 w-3.5" />
-          2. จำลองแอดมิน 5 คนแย่งตัดสต็อกพร้อมกัน (Race Condition)
+          <ShieldAlert class="h-3.5 w-3.5 text-amber-600" />
+          2. จำลองแอดมิน 5 คนแย่งตัดสต็อกพร้อมกัน
         </button>
       </div>
     </div>
 
-    <div v-if="logs.length > 0" class="mt-4 rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs">
-      <div class="space-y-1.5 text-slate-300">
+    <div v-if="logs.length > 0" class="mt-4 rounded-xl border border-slate-200 bg-slate-900 p-4 font-mono text-xs text-slate-200">
+      <div class="space-y-1.5">
         <div v-for="(line, idx) in logs" :key="idx">{{ line }}</div>
       </div>
       <div
         v-if="testSummary"
-        class="mt-3 border-t border-slate-800 pt-2.5 font-sans text-xs font-bold text-emerald-400"
+        class="mt-3 border-t border-slate-700 pt-2.5 font-sans text-xs font-bold text-emerald-400"
       >
         {{ testSummary }}
       </div>

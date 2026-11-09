@@ -495,33 +495,59 @@ func extractQuantityFromSegment(seg string) int {
 
 func extractMetadataFromText(raw string, res *ParseOrderResult) {
 	lines := strings.Split(raw, "\n")
+	stopTokens := []string{"บริษัท", "บจก.", "หจก.", "ร้าน", "โทร", "เบอร์", "สั่ง"}
+
 	for _, line := range lines {
 		l := strings.TrimSpace(line)
 		lower := strings.ToLower(l)
 
-		if strings.Contains(lower, "บริษัท") || strings.Contains(lower, "บจก.") || strings.Contains(lower, "หจก.") || strings.Contains(lower, "จำกัด") || strings.Contains(lower, "สาขา") || strings.Contains(lower, "ร้าน") {
+		// Remove phone numbers from metadata line before extracting company/contact name
+		lineNoPhone := strings.TrimSpace(phoneRegex.ReplaceAllString(l, ""))
+		lineNoPhone = strings.TrimSpace(strings.ReplaceAll(lineNoPhone, "โทร.", ""))
+		lineNoPhone = strings.TrimSpace(strings.ReplaceAll(lineNoPhone, "โทร", ""))
+
+		if strings.Contains(lower, "บริษัท") || strings.Contains(lower, "บจก.") || strings.Contains(lower, "หจก.") || strings.Contains(lower, "จำกัด") || strings.Contains(lower, "ร้าน") {
 			if res.CustomerCompany == "ไม่ระบุชื่อบริษัท" {
-				res.CustomerCompany = extractClauseAfterKeywords(l, []string{"บริษัท", "บจก.", "หจก.", "ร้าน", "ส่งที่", "ส่ง"})
+				res.CustomerCompany = extractClauseAfterKeywords(lineNoPhone, []string{"บริษัท", "บจก.", "หจก.", "ร้าน"})
 			}
 		}
 
-		if strings.Contains(lower, "คุณ") || strings.Contains(lower, "ติดต่อ") || strings.Contains(lower, "ชื่อ") {
-			if idx := strings.Index(l, "คุณ"); idx != -1 {
-				sub := strings.TrimSpace(l[idx:])
+		if strings.Contains(lower, "คุณ") {
+			if idx := strings.Index(lineNoPhone, "คุณ"); idx != -1 {
+				sub := strings.TrimSpace(lineNoPhone[idx:])
 				parts := strings.Fields(sub)
 				if len(parts) >= 2 {
-					res.CustomerName = parts[0] + " " + parts[1]
+					second := parts[1]
+					isStop := false
+					for _, st := range stopTokens {
+						if strings.HasPrefix(second, st) {
+							isStop = true
+							break
+						}
+					}
+					if isStop {
+						res.CustomerName = parts[0]
+					} else {
+						res.CustomerName = parts[0] + " " + second
+					}
 				} else if len(parts) == 1 {
 					res.CustomerName = parts[0]
 				}
 			}
 		}
 
-		if strings.Contains(lower, "ส่งที่") || strings.Contains(lower, "ที่อยู่") || strings.Contains(lower, "จัดส่ง") || strings.Contains(lower, "สุขุมวิท") || strings.Contains(lower, "บางนา") || strings.Contains(lower, "พระราม") || strings.Contains(lower, "ลาดพร้าว") {
-			res.ShippingAddress = l
+		if strings.Contains(lower, "ส่งที่") || strings.Contains(lower, "ที่อยู่") || strings.Contains(lower, "จัดส่ง") || strings.Contains(lower, "สุขุมวิท") || strings.Contains(lower, "บางนา") || strings.Contains(lower, "จุฬา") {
+			addr := l
+			for _, prefix := range []string{"จัดส่งที่", "ส่งที่", "จัดส่ง", "ส่ง"} {
+				if strings.HasPrefix(addr, prefix) {
+					addr = strings.TrimSpace(strings.TrimPrefix(addr, prefix))
+					break
+				}
+			}
+			res.ShippingAddress = addr
 		}
 
-		if strings.Contains(lower, "หมายเหตุ") || strings.Contains(lower, "ด่วน") || strings.Contains(lower, "ก่อนเที่ยง") || strings.Contains(lower, "ใบกำกับภาษี") {
+		if strings.Contains(lower, "หมายเหตุ") || strings.Contains(lower, "ด่วน") || strings.Contains(lower, "ก่อน 10 โมง") || strings.Contains(lower, "ก่อนเที่ยง") {
 			if res.Notes == "" {
 				res.Notes = l
 			}
