@@ -166,3 +166,57 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 		t.Fatalf("expected 409 Conflict on duplicate cancel, got %d", wCancel2.Code)
 	}
 }
+
+func TestLineWebhookAndInboxFlow(t *testing.T) {
+	router := setupTestRouter(t)
+
+	// 1. Simulate Official LINE Messaging API Webhook event
+	linePayload := `{
+		"events": [
+			{
+				"type": "message",
+				"message": {
+					"type": "text",
+					"text": "คุณวิชัย บริษัท ไทยเทค จำกัด โทร 081-111-2222 สั่ง สายแลน cat6 10 เมตร 2 เส้น"
+				},
+				"source": {
+					"userId": "U1234567890abcdef"
+				}
+			}
+		]
+	}`
+	wWebhook := httptest.NewRecorder()
+	reqWebhook, _ := http.NewRequest("POST", "/api/v1/webhooks/line", bytes.NewReader([]byte(linePayload)))
+	reqWebhook.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wWebhook, reqWebhook)
+
+	if wWebhook.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from LINE webhook, got %d: %s", wWebhook.Code, wWebhook.Body.String())
+	}
+
+	// 2. GET /api/v1/inbox -> Verify new message is in inbox queue with PENDING status
+	wInbox := httptest.NewRecorder()
+	reqInbox, _ := http.NewRequest("GET", "/api/v1/inbox", nil)
+	router.ServeHTTP(wInbox, reqInbox)
+
+	if wInbox.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from /api/v1/inbox, got %d", wInbox.Code)
+	}
+
+	var inboxResp struct {
+		Messages []struct {
+			ID         uint   `json:"id"`
+			SenderName string `json:"sender_name"`
+			Status     string `json:"status"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(wInbox.Body.Bytes(), &inboxResp); err != nil {
+		t.Fatalf("failed to unmarshal inbox response: %v", err)
+	}
+	if len(inboxResp.Messages) < 4 {
+		t.Fatalf("expected at least 4 inbox messages (3 seeded + 1 webhook), got %d", len(inboxResp.Messages))
+	}
+	if inboxResp.Messages[0].Status != "PENDING" {
+		t.Errorf("expected newest inbox message status=PENDING, got %s", inboxResp.Messages[0].Status)
+	}
+}

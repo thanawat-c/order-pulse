@@ -1,11 +1,19 @@
 package handlers
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/thanawat-c/order-pulse/backend/internal/models"
 	"github.com/thanawat-c/order-pulse/backend/internal/services"
 )
 
@@ -203,4 +211,96 @@ func (h *APIHandler) ResetDemoData(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "รีเซ็ตข้อมูลสินค้าและออเดอร์ตัวอย่างกลับสู่ค่าเริ่มต้นเรียบร้อยแล้ว"})
+}
+
+func (h *APIHandler) GetInboxMessages(c *gin.Context) {
+	messages, err := h.orderService.GetInboxMessages()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"messages": messages})
+}
+
+// lineWebhookPayload supports both official LINE Messaging API webhook payloads (events[])
+// and direct/simulated webhook payloads (sender_name, channel, text).
+type lineWebhookPayload struct {
+	SenderName string `json:"sender_name"`
+	Channel    string `json:"channel"`
+	Text       string `json:"text"`
+	Events     []struct {
+		Type    string `json:"type"`
+		Message struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"message"`
+		Source struct {
+			UserID string `json:"userId"`
+		} `json:"source"`
+	} `json:"events"`
+}
+
+func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
+	bodyBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	// Verify X-Line-Signature if LINE_CHANNEL_SECRET is configured in environment
+	channelSecret := strings.TrimSpace(os.Getenv("LINE_CHANNEL_SECRET"))
+	signature := c.GetHeader("X-Line-Signature")
+	if channelSecret != "" && signature != "" {
+		mac := hmac.New(sha256.New, []byte(channelSecret))
+		mac.Write(bodyBytes)
+		expectedSig := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+		if !hmac.Equal([]byte(signature), []byte(expectedSig)) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid X-Line-Signature"})
+			return
+		}
+	}
+
+	var payload lineWebhookPayload
+	if err := json.Unmarshal(bodyBytes, &payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON payload"})
+		return
+	}
+
+	var saved []*models.ChatMessage
+
+	// 1. Official LINE Messaging API format (events array)
+	if len(payload.Events) > 0 {
+		for _, ev := range payload.Events {
+			if ev.Type == "message" && ev.Message.Type == "text" && strings.TrimSpace(ev.Message.Text) != "" {
+				sender := payload.SenderName
+				if sender == "" && ev.Source.UserID != "" {
+					uid := ev.Source.UserID
+					if len(uid) > 6 {
+						uid = uid[len(uid)-6:]
+					}
+					sender = "LINE User (" + uid + ")"
+				}
+				msg, err := h.orderService.ReceiveWebhookMessage(sender, "LINE OA", ev.Message.Text)
+				if err == nil {
+					saved = append(saved, msg)
+				}
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "messages": saved})
+		return
+	}
+
+	// 2. Direct / Simulated webhook payload
+	if strings.TrimSpace(payload.Text) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณาระบุข้อความแชท (text)"})
+		return
+	}
+
+	msg, err := h.orderService.ReceiveWebhookMessage(payload.SenderName, payload.Channel, payload.Text)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, gin.H{"status": "ok", "message": msg})
 }

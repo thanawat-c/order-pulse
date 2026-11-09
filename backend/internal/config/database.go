@@ -81,6 +81,7 @@ func ConnectDatabase() (*gorm.DB, error) {
 		&models.Order{},
 		&models.OrderItem{},
 		&models.StockMovement{},
+		&models.ChatMessage{},
 	); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
@@ -230,21 +231,78 @@ func DefaultProducts() []models.Product {
 	}
 }
 
+// DefaultInboxMessages returns the initial incoming customer chat messages received via webhook.
+func DefaultInboxMessages() []models.ChatMessage {
+	now := time.Now()
+	return []models.ChatMessage{
+		{
+			SenderName: "คุณสมชาย (บจก. สยามลอจิสติกส์)",
+			Channel:    "LINE OA",
+			RawText: `คุณสมชาย บริษัท สยามลอจิสติกส์ จำกัด โทร 081-234-5678
+รบกวนสั่งของเข้าออฟฟิศบางนาด่วนครับ:
+- สายแลน cat6 10 เมตร 5 เส้น
+- ปลั๊กพ่วงกันไฟกระชาก 3 อัน
+- สลิปใบเสร็จ 80mm 4 แพ็ค
+ส่งที่ 88/9 ถ.เทพรัตน แขวงบางนาเหนือ เขตบางนา กรุงเทพฯ 10260
+ขอใบกำกับภาษีด้วยครับ เลขผู้เสียภาษี 0105561234567`,
+			Status:    "PENDING",
+			CreatedAt: now.Add(-2 * time.Minute),
+		},
+		{
+			SenderName: "คุณนภา (บจก. เอเพ็กซ์ โซลูชั่น)",
+			Channel:    "LINE OA",
+			RawText: `คุณนภา บริษัท เอเพ็กซ์ โซลูชั่น จำกัด โทร 089-998-7766
+สั่งวัสดุสำนักงานเข้าสาขาอโศกค่ะ:
+- กระดาษ a4 double a 5 กล่อง
+- หมึก hp 85a 6 ตลับ
+- หัวแลน rj45 2 แพ็ค
+จัดส่ง 199 อาคารเอ็กเชนจ์ทาวเวอร์ ชั้น 12 สุขุมวิท คลองเตย กทม.
+ออกใบกำกับภาษี เลขผู้เสียภาษี 0105559876543 ส่งช่วงเช้าก่อน 10 โมงนะคะ`,
+			Status:    "PENDING",
+			CreatedAt: now.Add(-8 * time.Minute),
+		},
+		{
+			SenderName: "คุณกิตติ (ร้านมินิมาร์ท โฮมพลัส)",
+			Channel:    "Facebook Page",
+			RawText: `คุณกิตติ ร้านมินิมาร์ท โฮมพลัส โทร 086-555-4321
+เอา เครื่องยิงบาร์โค้ด 2 เครื่อง
+กระดาษความร้อน 6 แพ็ค
+แอลกอฮอล์ 5 ลิตร 4 แกลลอน
+ถุงมือไนไตร 5 กล่อง
+ส่ง ซอยจุฬา 9 แขวงวังใหม่ เขตปทุมวัน กรุงเทพฯ ด่วนภายในวันนี้ครับ`,
+			Status:    "PENDING",
+			CreatedAt: now.Add(-15 * time.Minute),
+		},
+	}
+}
+
 // SeedInitialData populates the catalog and sample historical orders.
 // When forceReset is true, it resets catalog stock and demo orders back to clean baseline.
 func SeedInitialData(db *gorm.DB, forceReset bool) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if forceReset {
 			if tx.Dialector.Name() == "postgres" {
-				if err := tx.Exec("TRUNCATE TABLE order_items, orders, stock_movements, products RESTART IDENTITY CASCADE").Error; err != nil {
+				if err := tx.Exec("TRUNCATE TABLE chat_messages, order_items, orders, stock_movements, products RESTART IDENTITY CASCADE").Error; err != nil {
 					return err
 				}
 			} else {
+				tx.Exec("DELETE FROM chat_messages")
 				tx.Exec("DELETE FROM order_items")
 				tx.Exec("DELETE FROM orders")
 				tx.Exec("DELETE FROM stock_movements")
 				tx.Exec("DELETE FROM products")
 				tx.Exec("DELETE FROM sqlite_sequence")
+			}
+		}
+
+		var inboxCount int64
+		if err := tx.Model(&models.ChatMessage{}).Count(&inboxCount).Error; err != nil {
+			return err
+		}
+		if inboxCount == 0 {
+			inboxMsgs := DefaultInboxMessages()
+			if err := tx.Create(&inboxMsgs).Error; err != nil {
+				return err
 			}
 		}
 

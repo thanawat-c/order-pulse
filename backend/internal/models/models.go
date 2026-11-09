@@ -58,13 +58,25 @@ type OrderItem struct {
 
 // StockMovement records an immutable audit log for every inventory deduction or restock.
 type StockMovement struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	ProductID    uint      `gorm:"index;not null" json:"product_id"`
+	SKU          string    `gorm:"size:32;not null" json:"sku"`
+	ProductName  string    `gorm:"size:255;not null" json:"product_name"`
+	ChangeQty    int       `gorm:"not null" json:"change_qty"` // negative for order deduction, positive for restock
+	BalanceAfter int       `gorm:"not null" json:"balance_after"`
+	Reason       string    `gorm:"size:120;not null" json:"reason"`
+	ReferenceID  string    `gorm:"size:60" json:"reference_id"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+// ChatMessage represents an incoming customer message received via LINE OA / Facebook webhook
+// waiting in the admin inbox queue for verification before stock deduction.
+type ChatMessage struct {
 	ID          uint      `gorm:"primaryKey" json:"id"`
-	ProductID   uint      `gorm:"index;not null" json:"product_id"`
-	SKU         string    `gorm:"size:32;not null" json:"sku"`
-	ProductName string    `gorm:"size:255;not null" json:"product_name"`
-	ChangeQty   int       `gorm:"not null" json:"change_qty"` // negative for order deduction, positive for restock
-	BalanceAfter int      `gorm:"not null" json:"balance_after"`
-	Reason      string    `gorm:"size:120;not null" json:"reason"`
-	ReferenceID string    `gorm:"size:60" json:"reference_id"`
+	SenderName  string    `gorm:"size:150;not null" json:"sender_name"`
+	Channel     string    `gorm:"size:50;default:'LINE OA'" json:"channel"`
+	RawText     string    `gorm:"type:text;not null" json:"raw_text"`
+	Status      string    `gorm:"size:30;index;default:'PENDING'" json:"status"` // PENDING or PROCESSED
+	OrderNumber string    `gorm:"size:40" json:"order_number"`
 	CreatedAt   time.Time `json:"created_at"`
 }

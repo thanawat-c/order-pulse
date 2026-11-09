@@ -32,6 +32,7 @@ type ConfirmOrderItemInput struct {
 
 type ConfirmOrderRequest struct {
 	IdempotencyKey    string                  `json:"idempotency_key"`
+	InboxMessageID    uint                    `json:"inbox_message_id"`
 	CustomerName      string                  `json:"customer_name" binding:"required"`
 	CustomerCompany   string                  `json:"customer_company"`
 	CustomerPhone     string                  `json:"customer_phone"`
@@ -261,6 +262,15 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 			}
 		}
 
+		if req.InboxMessageID > 0 {
+			tx.Model(&models.ChatMessage{}).
+				Where("id = ?", req.InboxMessageID).
+				Updates(map[string]interface{}{
+					"status":       "PROCESSED",
+					"order_number": orderNumber,
+				})
+		}
+
 		return nil
 	})
 
@@ -396,6 +406,13 @@ func (s *OrderService) CancelOrder(orderID uint, reason string) (*models.Order, 
 			}
 		}
 
+		tx.Model(&models.ChatMessage{}).
+			Where("order_number = ?", cancelledOrder.OrderNumber).
+			Updates(map[string]interface{}{
+				"status":       "PENDING",
+				"order_number": "",
+			})
+
 		return nil
 	})
 
@@ -410,6 +427,51 @@ func (s *OrderService) ResetDemoData() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return config.SeedInitialData(s.db, true)
+}
+
+func (s *OrderService) GetInboxMessages() ([]models.ChatMessage, error) {
+	var messages []models.ChatMessage
+	if err := s.db.Order("created_at DESC, id DESC").Find(&messages).Error; err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+func (s *OrderService) ReceiveWebhookMessage(senderName, channel, rawText string) (*models.ChatMessage, error) {
+	rawText = strings.TrimSpace(rawText)
+	if rawText == "" {
+		return nil, errors.New("ข้อความแชทว่างเปล่า")
+	}
+	senderName = strings.TrimSpace(senderName)
+	if senderName == "" {
+		// Try extracting customer name from the raw text automatically if not provided by webhook profile
+		var meta ParseOrderResult
+		extractMetadataFromText(rawText, &meta)
+		if meta.CustomerName != "" && meta.CustomerName != "ลูกค้าทั่วไป (ยังไม่ระบุชื่อ)" {
+			if meta.CustomerCompany != "" {
+				senderName = fmt.Sprintf("%s (%s)", meta.CustomerName, meta.CustomerCompany)
+			} else {
+				senderName = meta.CustomerName
+			}
+		} else {
+			senderName = "ลูกค้า LINE OA"
+		}
+	}
+	if strings.TrimSpace(channel) == "" {
+		channel = "LINE OA"
+	}
+
+	msg := models.ChatMessage{
+		SenderName: senderName,
+		Channel:    channel,
+		RawText:    rawText,
+		Status:     "PENDING",
+		CreatedAt:  time.Now(),
+	}
+	if err := s.db.Create(&msg).Error; err != nil {
+		return nil, err
+	}
+	return &msg, nil
 }
 
 func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
