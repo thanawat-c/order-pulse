@@ -1,4 +1,5 @@
 import type {
+  ChatMessage,
   ConfirmOrderPayload,
   DashboardStats,
   Order,
@@ -93,5 +94,22 @@ export const api = {
     return request<{ message: string }>('/products/reset-demo', {
       method: 'POST',
     })
+  },
+
+  async getInboxMessages(): Promise<ChatMessage[]> {
+    const res = await request<{ messages: ChatMessage[] }>('/inbox')
+    return res.messages || []
+  },
+
+  async sendWebhookMessage(payload: {
+    sender_name?: string
+    channel?: string
+    text: string
+  }): Promise<ChatMessage> {
+    const res = await request<{ message: ChatMessage }>('/webhooks/line', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return res.message
   },
 }

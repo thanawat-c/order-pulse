@@ -105,6 +105,7 @@ export interface DashboardStats {
 
 export interface ConfirmOrderPayload {
   idempotency_key: string
+  inbox_message_id?: number
   customer_name: string
   customer_company: string
   customer_phone: string
@@ -122,4 +123,14 @@ export interface ConfirmOrderPayload {
     original_raw_text: string
     match_confidence: number
   }[]
+}
+
+export interface ChatMessage {
+  id: number
+  sender_name: string
+  channel: string
+  raw_text: string
+  status: 'PENDING' | 'PROCESSED'
+  order_number: string
+  created_at: string
 }

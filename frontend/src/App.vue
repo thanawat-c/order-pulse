@@ -16,6 +16,7 @@ import {
   Ban,
   Copy,
   Download,
+  Send,
 } from 'lucide-vue-next'
 import { api } from './services/api'
 import { CHAT_PRESETS } from './data/presets'
@@ -25,6 +26,7 @@ import {
   exportProductsToCsv,
 } from './utils/export'
 import type {
+  ChatMessage,
   DashboardStats,
   Order,
   ParseOrderResult,
@@ -40,7 +42,22 @@ const activePresetId = ref<string>(CHAT_PRESETS[0].id)
 const stats = ref<DashboardStats | null>(null)
 const products = ref<Product[]>([])
 const orders = ref<Order[]>([])
+const inboxMessages = ref<ChatMessage[]>([])
+const activeInboxId = ref<number | undefined>(undefined)
 const loadingInit = ref(false)
+
+const showWebhookSim = ref(false)
+const simSenderName = ref('คุณวรพล (บจก. สยามเทค)')
+const simChannel = ref('LINE OA')
+const simText = ref(
+  `คุณวรพล บริษัท สยามเทค จำกัด โทร 082-333-4444
+สั่งของด่วนครับ:
+- สายแลน cat6 10 เมตร 4 เส้น
+- เครื่องสำรองไฟ ups 1 เครื่อง
+ส่งที่ 55 ถ.พระราม 9 ห้วยขวาง กทม. 10310
+ขอใบกำกับภาษี เลขผู้เสียภาษี 0105562223334`
+)
+const isSendingWebhook = ref(false)
 
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
@@ -119,21 +136,58 @@ async function handleCopyDraftForLine() {
 async function loadAllData() {
   loadingInit.value = true
   try {
-    const [statsData, productsData, ordersData] = await Promise.all([
+    const [statsData, productsData, ordersData, inboxData] = await Promise.all([
       api.getStats(),
       api.getProducts(),
       api.getOrders(),
+      api.getInboxMessages(),
     ])
     stats.value = statsData
     products.value = productsData
     orders.value = ordersData
+    inboxMessages.value = inboxData
     if (productsData.length > 0 && !manualProductId.value) {
       manualProductId.value = productsData[0].id
+    }
+    if (inboxData.length > 0 && !activeInboxId.value) {
+      const firstPending = inboxData.find((m) => m.status === 'PENDING') || inboxData[0]
+      activeInboxId.value = firstPending.id
+      rawChatInput.value = firstPending.raw_text
+      sourceChannel.value = firstPending.channel
     }
   } catch (err: any) {
     parseError.value = err.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'
   } finally {
     loadingInit.value = false
+  }
+}
+
+function selectInboxMessage(msg: ChatMessage) {
+  activeInboxId.value = msg.id
+  rawChatInput.value = msg.raw_text
+  sourceChannel.value = msg.channel
+  parseError.value = ''
+  confirmError.value = ''
+  handleParseChat()
+}
+
+async function handleSendWebhookSim() {
+  if (!simText.value.trim()) return
+  isSendingWebhook.value = true
+  try {
+    const newMsg = await api.sendWebhookMessage({
+      sender_name: simSenderName.value,
+      channel: simChannel.value,
+      text: simText.value,
+    })
+    await loadAllData()
+    showWebhookSim.value = false
+    selectInboxMessage(newMsg)
+    successBanner.value = `ได้รับแชทใหม่จาก ${newMsg.sender_name} ผ่าน Webhook แล้ว`
+  } catch (err: any) {
+    parseError.value = err.message || 'ไม่สามารถส่ง Webhook ได้'
+  } finally {
+    isSendingWebhook.value = false
   }
 }
 
@@ -263,6 +317,7 @@ async function handleConfirmOrder() {
   try {
     const payload = {
       idempotency_key: currentIdempotencyKey.value || generateIdempotencyKey(),
+      inbox_message_id: activeInboxId.value,
       customer_name: draftOrder.value.customer_name,
       customer_company: draftOrder.value.customer_company,
       customer_phone: draftOrder.value.customer_phone,
@@ -312,6 +367,7 @@ async function handleQuickRestock(product: Product, amount = 10) {
 async function handleResetDemo() {
   loadingInit.value = true
   try {
+    activeInboxId.value = undefined
     await api.resetDemoData()
     await loadAllData()
     await handleParseChat()
@@ -449,42 +505,114 @@ onMounted(async () => {
 
       <!-- ==================== TAB 1: WORKBENCH ==================== -->
       <div v-if="activeTab === 'workbench'" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        <!-- Left Column: Chat Input (5 cols on lg) -->
+        <!-- Left Column: Incoming Webhook Inbox & Chat Input (5 cols on lg) -->
         <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-5">
           <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-900">ข้อความแชทสั่งซื้อ</h2>
-            <select
-              v-model="sourceChannel"
-              class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
-            >
-              <option value="LINE OA">LINE OA</option>
-              <option value="Facebook Page">Facebook</option>
-              <option value="Email / PO">Email / PO</option>
-            </select>
-          </div>
-
-          <!-- Preset Pills -->
-          <div class="mb-3 flex flex-wrap gap-1.5">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">แชทสั่งซื้อจากลูกค้า (Webhook)</h2>
+              <p class="text-[11px] text-slate-500">เลือกแชทจากคิว หรือวางข้อความแชทเพื่อให้ AI สกัดใบสั่งซื้อ</p>
+            </div>
             <button
-              v-for="preset in CHAT_PRESETS"
-              :key="preset.id"
-              @click="selectPreset(preset)"
-              :class="[
-                'rounded-lg border px-2.5 py-1 text-xs font-medium transition',
-                activePresetId === preset.id
-                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
-              ]"
+              @click="showWebhookSim = !showWebhookSim"
+              class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
             >
-              {{ shortPresetNames[preset.id] || preset.label }}
+              <Send class="h-3 w-3" />
+              {{ showWebhookSim ? 'ปิด' : '+ จำลองทัก LINE' }}
             </button>
           </div>
 
+          <!-- Simulate Incoming Webhook Panel -->
+          <div
+            v-if="showWebhookSim"
+            class="mb-3.5 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3"
+          >
+            <div class="flex items-center justify-between text-xs font-semibold text-emerald-900">
+              <span>จำลองลูกค้าส่งข้อความเข้า Webhook (`/api/v1/webhooks/line`)</span>
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <input
+                v-model="simSenderName"
+                type="text"
+                placeholder="ชื่อผู้ส่ง..."
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-2"
+              />
+              <select
+                v-model="simChannel"
+                class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
+              >
+                <option value="LINE OA">LINE OA</option>
+                <option value="Facebook Page">Facebook</option>
+              </select>
+            </div>
+            <textarea
+              v-model="simText"
+              rows="4"
+              class="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800"
+            ></textarea>
+            <button
+              @click="handleSendWebhookSim"
+              :disabled="isSendingWebhook"
+              class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <Send class="h-3.5 w-3.5" />
+              {{ isSendingWebhook ? 'กำลังส่งเข้า Webhook...' : 'ส่งข้อความเข้า Inbox (ยังไม่ตัดสต็อก)' }}
+            </button>
+          </div>
+
+          <!-- Incoming Webhook Queue -->
+          <div class="mb-3 max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
+            <button
+              v-for="msg in inboxMessages"
+              :key="msg.id"
+              @click="selectInboxMessage(msg)"
+              :class="[
+                'w-full rounded-xl border p-2.5 text-left transition',
+                activeInboxId === msg.id
+                  ? 'border-indigo-600 bg-indigo-50/50'
+                  : 'border-slate-200 bg-white hover:bg-slate-50',
+              ]"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    :class="[
+                      'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold',
+                      msg.channel.includes('LINE')
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-blue-100 text-blue-800',
+                    ]"
+                  >
+                    {{ msg.channel.includes('LINE') ? 'LINE' : 'FB' }}
+                  </span>
+                  <span class="truncate text-xs font-semibold text-slate-900">{{ msg.sender_name }}</span>
+                </div>
+                <span
+                  v-if="msg.status === 'PROCESSED'"
+                  class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+                >
+                  ออกบิลแล้ว
+                </span>
+                <span
+                  v-else
+                  class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
+                >
+                  รอตรวจ
+                </span>
+              </div>
+              <p class="mt-1 truncate text-xs text-slate-500">{{ msg.raw_text }}</p>
+            </button>
+          </div>
+
+          <!-- Editable Chat Textarea -->
+          <div class="mb-1.5 flex items-center justify-between text-xs text-slate-500">
+            <span>ข้อความที่เลือก (แก้ไขหรือวางข้อความใหม่ได้)</span>
+            <span class="font-medium text-slate-600">{{ sourceChannel }}</span>
+          </div>
           <textarea
             v-model="rawChatInput"
-            rows="8"
+            rows="6"
             placeholder="วางข้อความแชทลูกค้าที่นี่..."
-            class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
           ></textarea>
 
           <div v-if="parseError" class="mt-2 text-xs text-rose-600">{{ parseError }}</div>
