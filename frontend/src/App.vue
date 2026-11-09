@@ -2,27 +2,20 @@
 import { ref, computed, onMounted } from 'vue'
 import {
   Sparkles,
-  Package,
-  FileCheck2,
   AlertTriangle,
   CheckCircle2,
   ArrowRightLeft,
   Plus,
   Trash2,
   RefreshCw,
-  Clock,
-  TrendingUp,
-  ShieldCheck,
   Search,
   MessageSquareText,
   Layers,
   Receipt,
-  PlusCircle,
   RotateCcw,
   Ban,
   Copy,
   Download,
-  Database,
 } from 'lucide-vue-next'
 import { api } from './services/api'
 import { CHAT_PRESETS } from './data/presets'
@@ -44,18 +37,15 @@ import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
 const activeTab = ref<'workbench' | 'inventory' | 'orders'>('workbench')
 const activePresetId = ref<string>(CHAT_PRESETS[0].id)
 
-// Data state
 const stats = ref<DashboardStats | null>(null)
 const products = ref<Product[]>([])
 const orders = ref<Order[]>([])
 const loadingInit = ref(false)
 
-// Inventory filter state
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
 const restockingId = ref<number | null>(null)
 
-// Chat Workbench state
 const rawChatInput = ref(CHAT_PRESETS[0].text)
 const sourceChannel = ref('LINE OA')
 const isParsing = ref(false)
@@ -64,20 +54,18 @@ const parseError = ref('')
 const confirmError = ref('')
 const successBanner = ref('')
 
-// Editable Draft Order
 const draftOrder = ref<ParseOrderResult | null>(null)
 const currentIdempotencyKey = ref('')
 const selectedInvoiceOrder = ref<Order | null>(null)
 const copiedDraftLine = ref(false)
 
-// New manual item selector
 const manualProductId = ref<number>(0)
 const manualQty = ref<number>(1)
 
 const shortPresetNames: Record<string, string> = {
-  'office-it-urgent': '1. สั่งของปกติ (พร้อมส่ง)',
-  'out-of-stock-substitute': '2. สินค้าหมด + แนะนำรุ่นทดแทน',
-  'pos-retail-branch': '3. ร้านค้าปลีกสั่งหลายรายการ',
+  'office-it-urgent': 'ตัวอย่าง 1: สั่งปกติ',
+  'out-of-stock-substitute': 'ตัวอย่าง 2: ของหมด/สลับรุ่น',
+  'pos-retail-branch': 'ตัวอย่าง 3: ร้านค้าปลีก',
 }
 
 const categories = computed(() => {
@@ -143,7 +131,7 @@ async function loadAllData() {
       manualProductId.value = productsData[0].id
     }
   } catch (err: any) {
-    parseError.value = err.message || 'ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ Backend ได้'
+    parseError.value = err.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'
   } finally {
     loadingInit.value = false
   }
@@ -160,7 +148,7 @@ function selectPreset(preset: (typeof CHAT_PRESETS)[0]) {
 
 async function handleParseChat() {
   if (!rawChatInput.value.trim()) {
-    parseError.value = 'กรุณาวางข้อความแชทของลูกค้าก่อนสกัดออเดอร์'
+    parseError.value = 'กรุณากรอกข้อความแชท'
     return
   }
   isParsing.value = true
@@ -173,7 +161,7 @@ async function handleParseChat() {
     draftOrder.value = res
     currentIdempotencyKey.value = generateIdempotencyKey()
   } catch (err: any) {
-    parseError.value = err.message || 'เกิดข้อผิดพลาดในการวิเคราะห์ข้อความแชท'
+    parseError.value = err.message || 'ไม่สามารถสกัดออเดอร์ได้'
   } finally {
     isParsing.value = false
   }
@@ -217,7 +205,7 @@ function swapWithSubstitute(item: ParsedOrderItem) {
   item.matched_product = sub
   item.available_stock = sub.stock
   item.match_confidence = 0.96
-  item.match_reason = 'Swapped to Recommended Substitute'
+  item.match_reason = 'Swapped'
   item.substitute_product = undefined
   recalculateDraftTotals()
 }
@@ -235,7 +223,7 @@ function changeItemProduct(item: ParsedOrderItem, newProductId: number) {
   item.matched_product = found
   item.available_stock = found.stock
   item.match_confidence = 1.0
-  item.match_reason = 'Manual Admin Selection'
+  item.match_reason = 'Manual'
   item.substitute_product = undefined
   recalculateDraftTotals()
 }
@@ -253,11 +241,11 @@ function addManualDraftItem() {
 
   const qty = Math.max(1, Number(manualQty.value) || 1)
   draftOrder.value.items.push({
-    original_text: `เพิ่มโดยแอดมิน (${found.name})`,
+    original_text: found.name,
     requested_qty: qty,
     matched_product: found,
     match_confidence: 1.0,
-    match_reason: 'Manual Addition',
+    match_reason: 'Manual',
     stock_status: found.stock >= qty ? 'IN_STOCK' : 'INSUFFICIENT_STOCK',
     available_stock: found.stock,
     line_total: found.unit_price * qty,
@@ -298,7 +286,7 @@ async function handleConfirmOrder() {
     await loadAllData()
     recalculateDraftTotals()
     selectedInvoiceOrder.value = res.order
-    successBanner.value = `ยืนยันคำสั่งซื้อ ${res.order.order_number} และตัดสต็อกแบบ Atomic Transaction สำเร็จ!`
+    successBanner.value = `ยืนยันใบสั่งซื้อ ${res.order.order_number} เรียบร้อยแล้ว`
   } catch (err: any) {
     confirmError.value = err.message || 'ไม่สามารถยืนยันคำสั่งซื้อได้'
   } finally {
@@ -309,13 +297,13 @@ async function handleConfirmOrder() {
 async function handleQuickRestock(product: Product, amount = 10) {
   restockingId.value = product.id
   try {
-    await api.restockProduct(product.id, amount, 'เติมสต็อกด่วนจากหน้า Dashboard')
+    await api.restockProduct(product.id, amount, 'เติมสต็อก')
     await loadAllData()
     if (draftOrder.value) {
       recalculateDraftTotals()
     }
   } catch (err: any) {
-    alert(err.message || 'เกิดข้อผิดพลาดในการเติมสต็อก')
+    alert(err.message || 'เกิดข้อผิดพลาด')
   } finally {
     restockingId.value = null
   }
@@ -327,7 +315,7 @@ async function handleResetDemo() {
     await api.resetDemoData()
     await loadAllData()
     await handleParseChat()
-    successBanner.value = 'รีเซ็ตข้อมูลสต็อกสินค้าและประวัติการสั่งซื้อกลับเป็นค่าเริ่มต้นสำหรับ Demo เรียบร้อยแล้ว'
+    successBanner.value = 'รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้นแล้ว'
   } finally {
     loadingInit.value = false
   }
@@ -335,7 +323,7 @@ async function handleResetDemo() {
 
 async function handleCancelOrder(orderId: number) {
   try {
-    const cancelled = await api.cancelOrder(orderId, 'ยกเลิกบิลและคืนสต็อกอัตโนมัติ (Admin Reversal)')
+    const cancelled = await api.cancelOrder(orderId, 'ยกเลิกบิลและคืนสต็อก')
     await loadAllData()
     if (draftOrder.value) {
       recalculateDraftTotals()
@@ -343,9 +331,9 @@ async function handleCancelOrder(orderId: number) {
     if (selectedInvoiceOrder.value && selectedInvoiceOrder.value.id === orderId) {
       selectedInvoiceOrder.value = cancelled
     }
-    successBanner.value = `ยกเลิกใบสั่งซื้อ ${cancelled.order_number} และคืนสต็อกสินค้ากลับเข้าคลังเรียบร้อยแล้ว!`
+    successBanner.value = `ยกเลิกบิล ${cancelled.order_number} และคืนสต็อกแล้ว`
   } catch (err: any) {
-    alert(err.message || 'ไม่สามารถยกเลิกใบสั่งซื้อได้')
+    alert(err.message || 'ไม่สามารถยกเลิกบิลได้')
   }
 }
 
@@ -357,177 +345,117 @@ onMounted(async () => {
 
 <template>
   <div class="min-h-screen bg-slate-50 text-slate-900">
-    <!-- Clean Top Navigation Bar -->
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-        <div class="flex items-center gap-3.5">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-            <Sparkles class="h-5 w-5" />
+    <!-- Minimal Header -->
+    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+        <div class="flex items-center gap-2.5">
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+            <Sparkles class="h-4 w-4" />
           </div>
-          <div>
-            <div class="flex items-center gap-2.5">
-              <h1 class="text-lg font-bold tracking-tight text-slate-900">OrderPulse AI</h1>
-              <span class="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
-                <Database class="h-3 w-3" />
-                PostgreSQL Row-Lock Engine
-              </span>
-            </div>
-            <p class="text-xs text-slate-500">
-              ระบบแปลงข้อความแชทสั่งซื้อ B2B เป็นใบกำกับภาษี พร้อมตรวจสอบและตัดสต็อกอัตโนมัติ
-            </p>
-          </div>
+          <span class="text-base font-bold tracking-tight text-slate-900">OrderPulse</span>
         </div>
 
-        <!-- Navigation Tabs -->
-        <div class="flex flex-wrap items-center gap-2.5">
-          <nav class="flex rounded-xl border border-slate-200 bg-slate-100/80 p-1">
-            <button
-              @click="activeTab = 'workbench'"
-              :class="[
-                'flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition',
-                activeTab === 'workbench'
-                  ? 'bg-white text-indigo-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900',
-              ]"
-            >
-              <MessageSquareText class="h-3.5 w-3.5" />
-              1. สกัดออเดอร์จากแชท
-            </button>
-            <button
-              @click="activeTab = 'inventory'"
-              :class="[
-                'flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition',
-                activeTab === 'inventory'
-                  ? 'bg-white text-indigo-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900',
-              ]"
-            >
-              <Layers class="h-3.5 w-3.5" />
-              2. คลังสินค้า & Simulator
-              <span
-                v-if="stats && stats.low_stock_count > 0"
-                class="ml-1 rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-800"
-              >
-                {{ stats.low_stock_count }}
-              </span>
-            </button>
-            <button
-              @click="activeTab = 'orders'"
-              :class="[
-                'flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition',
-                activeTab === 'orders'
-                  ? 'bg-white text-indigo-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900',
-              ]"
-            >
-              <Receipt class="h-3.5 w-3.5" />
-              3. ประวัติใบสั่งซื้อ ({{ orders.length }})
-            </button>
-          </nav>
-
+        <nav class="flex items-center rounded-lg bg-slate-100 p-1">
           <button
-            @click="handleResetDemo"
-            title="รีเซ็ตข้อมูลสต็อกกลับมาเริ่มต้นใหม่"
-            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-slate-900"
+            @click="activeTab = 'workbench'"
+            :class="[
+              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition',
+              activeTab === 'workbench' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+            ]"
           >
-            <RotateCcw class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">รีเซ็ตข้อมูล Demo</span>
+            <MessageSquareText class="h-3.5 w-3.5" />
+            <span>สร้างออเดอร์</span>
           </button>
-        </div>
+          <button
+            @click="activeTab = 'inventory'"
+            :class="[
+              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition',
+              activeTab === 'inventory' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+            ]"
+          >
+            <Layers class="h-3.5 w-3.5" />
+            <span>คลังสินค้า</span>
+            <span
+              v-if="stats && stats.low_stock_count > 0"
+              class="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800"
+            >
+              {{ stats.low_stock_count }}
+            </span>
+          </button>
+          <button
+            @click="activeTab = 'orders'"
+            :class="[
+              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition',
+              activeTab === 'orders' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+            ]"
+          >
+            <Receipt class="h-3.5 w-3.5" />
+            <span>ประวัติบิล ({{ orders.length }})</span>
+          </button>
+        </nav>
+
+        <button
+          @click="handleResetDemo"
+          title="รีเซ็ตข้อมูล"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <RotateCcw class="h-3.5 w-3.5" />
+          <span class="hidden sm:inline">รีเซ็ต</span>
+        </button>
       </div>
     </header>
 
-    <!-- Main Container -->
-    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-      <!-- Clean KPI Strip -->
-      <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>ยอดขายที่ยืนยันแล้ว (รวม VAT)</span>
-            <span class="rounded-lg bg-emerald-50 p-1.5 text-emerald-600">
-              <TrendingUp class="h-4 w-4" />
-            </span>
-          </div>
-          <div class="mt-2 font-mono text-2xl font-bold text-slate-900">
+    <main class="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+      <!-- Compact Summary Strip -->
+      <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <div class="text-xs text-slate-500">ยอดขายสุทธิ</div>
+          <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 sm:text-xl">
             ฿{{ formatCurrency(stats?.total_revenue || 0) }}
           </div>
-          <div class="mt-1 text-xs font-medium text-emerald-600">
-            ยืนยันแล้ว {{ stats?.total_orders || 0 }} ใบสั่งซื้อ
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <div class="text-xs text-slate-500">ออเดอร์ยืนยันแล้ว</div>
+          <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 sm:text-xl">
+            {{ stats?.total_orders || 0 }} <span class="font-sans text-xs font-normal text-slate-400">บิล</span>
           </div>
         </div>
-
-        <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>ความแม่นยำ AI Matching เฉลี่ย</span>
-            <span class="rounded-lg bg-indigo-50 p-1.5 text-indigo-600">
-              <ShieldCheck class="h-4 w-4" />
-            </span>
-          </div>
-          <div class="mt-2 font-mono text-2xl font-bold text-slate-900">
-            {{ stats ? Math.round(stats.avg_confidence * 100) : 97 }}%
-          </div>
-          <div class="mt-1 text-xs text-slate-500">
-            ความเร็วเฉลี่ย {{ stats?.avg_latency_ms || 18 }} ms / ออเดอร์
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <div class="text-xs text-slate-500">สินค้าในคลัง</div>
+          <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 sm:text-xl">
+            {{ stats?.total_products || 0 }} <span class="font-sans text-xs font-normal text-slate-400">รายการ</span>
           </div>
         </div>
-
-        <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>สินค้าใกล้หมด / หมดสต็อก</span>
-            <span class="rounded-lg bg-amber-50 p-1.5 text-amber-600">
-              <AlertTriangle class="h-4 w-4" />
-            </span>
-          </div>
-          <div class="mt-2 font-mono text-2xl font-bold text-amber-600">
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <div class="text-xs text-slate-500">สต็อกใกล้หมด / หมด</div>
+          <div class="mt-0.5 font-mono text-lg font-bold text-amber-600 sm:text-xl">
             {{ (stats?.low_stock_count || 0) + (stats?.out_of_stock_count || 0) }}
-            <span class="font-sans text-xs font-normal text-slate-500">รายการ</span>
-          </div>
-          <div class="mt-1 text-xs text-slate-500">
-            จากคลังสินค้าทั้งหมด {{ stats?.total_products || 0 }} SKUs
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>เวลาทำงานที่ลดลงของทีม Admin</span>
-            <span class="rounded-lg bg-cyan-50 p-1.5 text-cyan-600">
-              <Clock class="h-4 w-4" />
-            </span>
-          </div>
-          <div class="mt-2 font-mono text-2xl font-bold text-slate-900">
-            ~{{ stats?.estimated_minutes_saved || 0 }}
-            <span class="font-sans text-xs font-normal text-slate-500">นาที</span>
-          </div>
-          <div class="mt-1 text-xs text-slate-500">
-            ประหยัดเวลาคีย์มือเฉลี่ย 7 นาที / ออเดอร์
+            <span class="font-sans text-xs font-normal text-slate-400">รายการ</span>
           </div>
         </div>
       </div>
 
-      <!-- Success Banner -->
+      <!-- Notification Banner -->
       <div
         v-if="successBanner"
-        class="mb-6 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+        class="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs sm:text-sm font-medium text-emerald-800"
       >
         <div class="flex items-center gap-2">
           <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
           <span>{{ successBanner }}</span>
         </div>
-        <button @click="successBanner = ''" class="text-xs font-semibold text-emerald-700 underline">ปิด</button>
+        <button @click="successBanner = ''" class="text-xs text-emerald-700 underline">ปิด</button>
       </div>
 
-      <!-- ==================== TAB 1: SPACIOUS AI CHAT-TO-ORDER WORKBENCH ==================== -->
-      <div v-if="activeTab === 'workbench'" class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <!-- Left Panel (4 cols): Clean Chat Inbox & Compact Scenario Pills -->
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-4">
-          <div class="mb-4 flex items-center justify-between">
-            <div>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Step 1</span>
-              <h2 class="text-base font-bold text-slate-900">ข้อความแชทจากลูกค้า</h2>
-            </div>
+      <!-- ==================== TAB 1: WORKBENCH ==================== -->
+      <div v-if="activeTab === 'workbench'" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <!-- Left Column: Chat Input (5 cols on lg) -->
+        <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-5">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">ข้อความแชทสั่งซื้อ</h2>
             <select
               v-model="sourceChannel"
-              class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none"
+              class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
             >
               <option value="LINE OA">LINE OA</option>
               <option value="Facebook Page">Facebook</option>
@@ -535,349 +463,292 @@ onMounted(async () => {
             </select>
           </div>
 
-          <!-- Compact Scenario Pill Selector -->
-          <div class="mb-4">
-            <div class="mb-2 text-xs font-medium text-slate-500">เลือกข้อความตัวอย่างเพื่อทดสอบทันที:</div>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="preset in CHAT_PRESETS"
-                :key="preset.id"
-                @click="selectPreset(preset)"
-                :class="[
-                  'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                  activePresetId === preset.id
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
-                ]"
-              >
-                {{ shortPresetNames[preset.id] || preset.label }}
-              </button>
-            </div>
+          <!-- Preset Pills -->
+          <div class="mb-3 flex flex-wrap gap-1.5">
+            <button
+              v-for="preset in CHAT_PRESETS"
+              :key="preset.id"
+              @click="selectPreset(preset)"
+              :class="[
+                'rounded-lg border px-2.5 py-1 text-xs font-medium transition',
+                activePresetId === preset.id
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+              ]"
+            >
+              {{ shortPresetNames[preset.id] || preset.label }}
+            </button>
           </div>
 
-          <!-- Chat Textarea -->
           <textarea
             v-model="rawChatInput"
-            rows="9"
-            placeholder="วางข้อความแชทสั่งของจาก LINE หรือ Facebook ที่นี่..."
-            class="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+            rows="8"
+            placeholder="วางข้อความแชทลูกค้าที่นี่..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
           ></textarea>
 
-          <div v-if="parseError" class="mt-2 text-xs font-medium text-rose-600">
-            {{ parseError }}
-          </div>
+          <div v-if="parseError" class="mt-2 text-xs text-rose-600">{{ parseError }}</div>
 
           <button
             @click="handleParseChat"
             :disabled="isParsing"
-            class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+            class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
           >
             <RefreshCw v-if="isParsing" class="h-4 w-4 animate-spin" />
             <Sparkles v-else class="h-4 w-4" />
-            {{ isParsing ? 'กำลังสกัดรายการและเช็คสต็อก...' : 'สกัดใบสั่งซื้อ & เช็คสต็อกอัตโนมัติ' }}
+            {{ isParsing ? 'กำลังวิเคราะห์...' : 'สกัดรายการสั่งซื้อ' }}
           </button>
-
-          <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-            <span>คลังสินค้าทั้งหมด {{ products.length }} SKUs</span>
-            <button
-              @click="activeTab = 'inventory'"
-              class="font-semibold text-indigo-600 hover:underline"
-            >
-              ดูสต็อกคงเหลือทั้งหมด →
-            </button>
-          </div>
         </div>
 
-        <!-- Right Panel (8 cols): Clean B2B Order & Tax Invoice Sheet -->
-        <div class="lg:col-span-8">
-          <div
-            v-if="draftOrder"
-            class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7"
-          >
-            <!-- Document Header -->
-            <div class="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
-              <div>
-                <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Step 2</span>
-                <h2 class="text-lg font-bold text-slate-900">
-                  ใบสั่งซื้อร่าง & ตรวจสอบสต็อก (Draft Order Sheet)
-                </h2>
-                <p class="mt-0.5 text-xs text-slate-500">
-                  AI Match ความมั่นใจรวม
-                  <span class="font-bold text-emerald-600">{{ Math.round(draftOrder.overall_confidence * 100) }}%</span>
-                  • ใช้เวลาประมวลผล {{ draftOrder.extraction_latency_ms }} ms
-                </p>
-              </div>
-
+        <!-- Right Column: Draft Order (7 cols on lg) -->
+        <div class="min-w-0 lg:col-span-7">
+          <div v-if="draftOrder" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <!-- Header -->
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h2 class="text-sm font-bold text-slate-900">ใบสั่งซื้อ</h2>
               <span
                 v-if="draftOrder.has_stock_warnings"
-                class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3.5 py-1.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200"
+                class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200"
               >
-                <AlertTriangle class="h-4 w-4 text-amber-600" />
-                พบรายการที่สต็อกไม่พอ กรุณาเลือกสินค้าทดแทนด้านล่าง
+                <AlertTriangle class="h-3.5 w-3.5 text-amber-600" />
+                สต็อกไม่พอบางรายการ
               </span>
               <span
                 v-else
-                class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200"
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"
               >
-                <CheckCircle2 class="h-4 w-4 text-emerald-600" />
-                สต็อกพร้อมส่งทุกรายการ
+                <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
+                พร้อมส่งทุกรายการ
               </span>
             </div>
 
-            <!-- Customer Details Section -->
-            <div class="mb-6 grid grid-cols-1 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 sm:grid-cols-3">
+            <!-- Customer Form -->
+            <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label class="block text-xs font-semibold text-slate-600">ชื่อผู้ติดต่อ</label>
+                <label class="block text-xs text-slate-500">ผู้ติดต่อ</label>
                 <input
                   v-model="draftOrder.customer_name"
                   type="text"
-                  class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-600">ชื่อร้าน / บริษัท</label>
+                <label class="block text-xs text-slate-500">บริษัท / ร้านค้า</label>
                 <input
                   v-model="draftOrder.customer_company"
                   type="text"
-                  class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-slate-600">เบอร์โทรศัพท์</label>
+                <label class="block text-xs text-slate-500">เบอร์โทร</label>
                 <input
                   v-model="draftOrder.customer_phone"
                   type="text"
-                  class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-slate-600">สถานที่จัดส่ง</label>
+                <label class="block text-xs text-slate-500">ที่อยู่จัดส่ง</label>
                 <input
                   v-model="draftOrder.shipping_address"
                   type="text"
-                  class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <div>
                 <div class="flex items-center justify-between">
-                  <label class="block text-xs font-semibold text-slate-600">เลขผู้เสียภาษี (13 หลัก)</label>
-                  <label class="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-indigo-600">
-                    <input v-model="draftOrder.needs_tax_invoice" type="checkbox" class="rounded text-indigo-600" />
+                  <label class="text-xs text-slate-500">เลขผู้เสียภาษี</label>
+                  <label class="flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600">
+                    <input v-model="draftOrder.needs_tax_invoice" type="checkbox" class="rounded" />
                     ใบกำกับภาษี
                   </label>
                 </div>
                 <input
                   v-model="draftOrder.tax_id"
                   type="text"
-                  placeholder="ระบุเลขผู้เสียภาษี"
-                  class="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  placeholder="13 หลัก"
+                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
             </div>
 
-            <!-- Clean Order Line-Items Table -->
-            <div v-if="!draftOrder.items || draftOrder.items.length === 0" class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5 text-center text-sm text-amber-800">
-              ไม่พบรายการสินค้าที่ตรงกับคลังสินค้า กรุณาเลือกข้อความตัวอย่างทางซ้าย หรือกดเพิ่มสินค้าด้านล่างครับ
+            <!-- Responsive Order Line Items (No horizontal table overflow) -->
+            <div
+              v-if="!draftOrder.items || draftOrder.items.length === 0"
+              class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500"
+            >
+              ยังไม่มีรายการสินค้า
             </div>
 
-            <div v-else class="mb-5 overflow-hidden rounded-xl border border-slate-200">
-              <table class="w-full text-left text-sm">
-                <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                  <tr>
-                    <th class="px-4 py-3">รายการสินค้า (SKU)</th>
-                    <th class="px-3 py-3 text-center">สถานะสต็อก</th>
-                    <th class="px-3 py-3 text-right">จำนวน</th>
-                    <th class="px-4 py-3 text-right">รวมเป็นเงิน</th>
-                    <th class="px-3 py-3 text-center"></th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 bg-white">
-                  <template v-for="(item, idx) in draftOrder.items" :key="idx">
-                    <tr :class="item.stock_status !== 'IN_STOCK' ? 'bg-amber-50/40' : 'hover:bg-slate-50/60'">
-                      <td class="px-4 py-3.5">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="rounded bg-indigo-50 px-2 py-0.5 font-mono text-xs font-bold text-indigo-700">
-                            {{ item.matched_product.sku }}
-                          </span>
-                          <select
-                            :value="item.matched_product.id"
-                            @change="changeItemProduct(item, Number(($event.target as HTMLSelectElement).value))"
-                            class="max-w-xs rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none sm:max-w-md"
-                          >
-                            <option v-for="p in products" :key="p.id" :value="p.id">
-                              {{ p.name }} (฿{{ formatCurrency(p.unit_price) }}/{{ p.unit }})
-                            </option>
-                          </select>
-                        </div>
-                        <div class="mt-1 flex items-center gap-2 text-xs text-slate-500">
-                          <span>จากแชท: "{{ item.original_text }}"</span>
-                          <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            AI {{ Math.round(item.match_confidence * 100) }}%
-                          </span>
-                        </div>
-                      </td>
+            <div v-else class="mb-4 divide-y divide-slate-200 rounded-xl border border-slate-200">
+              <div
+                v-for="(item, idx) in draftOrder.items"
+                :key="idx"
+                :class="['p-3 sm:px-4', item.stock_status !== 'IN_STOCK' ? 'bg-amber-50/50' : 'bg-white']"
+              >
+                <!-- Row 1: SKU + Product Select + Delete -->
+                <div class="flex items-center gap-2">
+                  <span class="shrink-0 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                    {{ item.matched_product.sku }}
+                  </span>
+                  <select
+                    :value="item.matched_product.id"
+                    @change="changeItemProduct(item, Number(($event.target as HTMLSelectElement).value))"
+                    class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option v-for="p in products" :key="p.id" :value="p.id">
+                      {{ p.name }} (฿{{ formatCurrency(p.unit_price) }})
+                    </option>
+                  </select>
+                  <button
+                    @click="removeDraftItem(idx)"
+                    class="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    title="ลบ"
+                  >
+                    <Trash2 class="h-4 w-4" />
+                  </button>
+                </div>
 
-                      <td class="px-3 py-3.5 text-center">
-                        <span
-                          v-if="item.stock_status === 'IN_STOCK'"
-                          class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"
-                        >
-                          <CheckCircle2 class="h-3.5 w-3.5" />
-                          มี {{ item.available_stock }} {{ item.matched_product.unit }}
-                        </span>
-                        <span
-                          v-else
-                          class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800"
-                        >
-                          <AlertTriangle class="h-3.5 w-3.5" />
-                          เหลือ {{ item.available_stock }} {{ item.matched_product.unit }}
-                        </span>
-                      </td>
+                <!-- Row 2: Stock Badge + Quantity + Total -->
+                <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span
+                    v-if="item.stock_status === 'IN_STOCK'"
+                    class="inline-flex items-center gap-1 text-emerald-700 font-medium"
+                  >
+                    <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
+                    สต็อก {{ item.available_stock }} {{ item.matched_product.unit }}
+                  </span>
+                  <span v-else class="inline-flex items-center gap-1 font-semibold text-amber-800">
+                    <AlertTriangle class="h-3.5 w-3.5 text-amber-600" />
+                    มีสต็อกแค่ {{ item.available_stock }} {{ item.matched_product.unit }}
+                  </span>
 
-                      <td class="px-3 py-3.5 text-right">
-                        <div class="inline-flex items-center gap-1.5">
-                          <input
-                            v-model.number="item.requested_qty"
-                            @input="recalculateDraftTotals"
-                            type="number"
-                            min="1"
-                            class="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
-                          />
-                          <span class="text-xs text-slate-500">{{ item.matched_product.unit }}</span>
-                        </div>
-                      </td>
+                  <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-slate-500">จำนวน</span>
+                      <input
+                        v-model.number="item.requested_qty"
+                        @input="recalculateDraftTotals"
+                        type="number"
+                        min="1"
+                        class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right font-mono text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                      <span class="text-slate-500">{{ item.matched_product.unit }}</span>
+                    </div>
 
-                      <td class="px-4 py-3.5 text-right font-mono text-sm font-bold text-slate-900">
-                        ฿{{ formatCurrency(item.line_total) }}
-                      </td>
+                    <div class="min-w-[88px] text-right font-mono text-sm font-bold text-slate-900">
+                      ฿{{ formatCurrency(item.line_total) }}
+                    </div>
+                  </div>
+                </div>
 
-                      <td class="px-3 py-3.5 text-center">
-                        <button
-                          @click="removeDraftItem(idx)"
-                          class="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="ลบรายการนี้"
-                        >
-                          <Trash2 class="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-
-                    <!-- Inline Remediation Strip ONLY when stock is insufficient -->
-                    <tr v-if="item.stock_status !== 'IN_STOCK'" class="bg-amber-50/90">
-                      <td colspan="5" class="px-4 py-2.5">
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span class="font-semibold text-amber-900">
-                            ⚠️ สต็อกไม่พอสำหรับคำสั่งซื้อ ({{ item.requested_qty }} {{ item.matched_product.unit }}) — เลือกวิธีแก้ไขได้ในคลิกเดียว:
-                          </span>
-                          <div class="flex flex-wrap items-center gap-2">
-                            <button
-                              v-if="item.available_stock > 0"
-                              @click="adjustQtyToAvailable(item)"
-                              class="rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-900 shadow-2xs hover:bg-amber-100"
-                            >
-                              ปรับจำนวนเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
-                            </button>
-                            <button
-                              v-if="item.substitute_product"
-                              @click="swapWithSubstitute(item)"
-                              class="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1 font-bold text-white shadow-2xs hover:bg-amber-700"
-                            >
-                              <ArrowRightLeft class="h-3.5 w-3.5" />
-                              สลับใช้รุ่นทดแทน: {{ item.substitute_product.name }} (มี {{ item.substitute_product.stock }} {{ item.substitute_product.unit }})
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
+                <!-- Row 3: Quick Fix Buttons when Out of Stock -->
+                <div
+                  v-if="item.stock_status !== 'IN_STOCK'"
+                  class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-2 text-xs"
+                >
+                  <button
+                    v-if="item.available_stock > 0"
+                    @click="adjustQtyToAvailable(item)"
+                    class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    ปรับเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
+                  </button>
+                  <button
+                    v-if="item.substitute_product"
+                    @click="swapWithSubstitute(item)"
+                    class="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
+                  >
+                    <ArrowRightLeft class="h-3 w-3" />
+                    สลับเป็นรุ่นทดแทน ({{ item.substitute_product.name }})
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <!-- Quick Add Item Bar -->
-            <div class="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3">
-              <span class="text-xs font-semibold text-slate-500">เพิ่มรายการสินค้า:</span>
+            <!-- Add Item Bar (Responsive) -->
+            <div class="mb-4 flex flex-col gap-2 rounded-xl bg-slate-50 p-2.5 sm:flex-row sm:items-center">
               <select
                 v-model="manualProductId"
-                class="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
               >
                 <option v-for="p in products" :key="p.id" :value="p.id">
-                  [{{ p.sku }}] {{ p.name }} — คงเหลือ {{ p.stock }} {{ p.unit }} (฿{{ formatCurrency(p.unit_price) }})
+                  [{{ p.sku }}] {{ p.name }} — ฿{{ formatCurrency(p.unit_price) }} (มี {{ p.stock }})
                 </option>
               </select>
-              <input
-                v-model.number="manualQty"
-                type="number"
-                min="1"
-                class="w-16 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-right font-mono text-xs font-bold text-slate-900"
-              />
-              <button
-                @click="addManualDraftItem"
-                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-100"
-              >
-                <Plus class="h-3.5 w-3.5" />
-                เพิ่มลงบิล
-              </button>
+              <div class="flex items-center gap-2">
+                <input
+                  v-model.number="manualQty"
+                  type="number"
+                  min="1"
+                  class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-mono text-xs font-semibold text-slate-900"
+                />
+                <button
+                  @click="addManualDraftItem"
+                  class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <Plus class="h-3.5 w-3.5" />
+                  เพิ่มสินค้า
+                </button>
+              </div>
             </div>
 
-            <!-- Totals & Notes Footer -->
-            <div class="grid grid-cols-1 gap-6 border-t border-slate-200 pt-5 sm:grid-cols-12">
-              <div class="space-y-2 sm:col-span-6">
-                <label class="block text-xs font-semibold text-slate-600">หมายเหตุท้ายบิล / การจัดส่ง</label>
+            <!-- Summary Footer -->
+            <div class="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-12">
+              <div class="sm:col-span-6">
+                <label class="block text-xs text-slate-500">หมายเหตุ</label>
                 <input
                   v-model="draftOrder.notes"
                   type="text"
-                  placeholder="ระบุหมายเหตุเพิ่มเติม..."
-                  class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  placeholder="ระบุหมายเหตุจัดส่ง (ถ้ามี)"
+                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
                 />
-                <div class="font-mono text-[11px] text-slate-400">
-                  Idempotency-Key: {{ currentIdempotencyKey }}
-                </div>
               </div>
 
-              <div class="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:col-span-6">
-                <div class="flex justify-between text-xs text-slate-600">
-                  <span>ยอดรวมก่อนภาษี (Subtotal)</span>
-                  <span class="font-mono font-medium text-slate-900">฿{{ formatCurrency(draftOrder.sub_total) }}</span>
+              <div class="space-y-1 text-xs sm:col-span-6">
+                <div class="flex justify-between text-slate-500">
+                  <span>ยอดก่อนภาษี</span>
+                  <span class="font-mono text-slate-800">฿{{ formatCurrency(draftOrder.sub_total) }}</span>
                 </div>
-                <div class="flex justify-between text-xs text-slate-600">
-                  <span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
-                  <span class="font-mono font-medium text-slate-900">฿{{ formatCurrency(draftOrder.vat_amount) }}</span>
+                <div class="flex justify-between text-slate-500">
+                  <span>VAT 7%</span>
+                  <span class="font-mono text-slate-800">฿{{ formatCurrency(draftOrder.vat_amount) }}</span>
                 </div>
-                <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-indigo-700">
-                  <span>ยอดชำระสุทธิ (Grand Total)</span>
-                  <span class="font-mono">฿{{ formatCurrency(draftOrder.grand_total) }}</span>
+                <div class="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
+                  <span>ยอดสุทธิ</span>
+                  <span class="font-mono text-base text-indigo-600">฿{{ formatCurrency(draftOrder.grand_total) }}</span>
                 </div>
               </div>
             </div>
 
-            <div v-if="confirmError" class="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+            <div v-if="confirmError" class="mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">
               {{ confirmError }}
             </div>
 
             <!-- Action Buttons -->
-            <div class="mt-5 flex flex-col gap-3 sm:flex-row">
+            <div class="mt-4 flex flex-col gap-2 sm:flex-row">
               <button
                 @click="handleCopyDraftForLine"
                 :disabled="!draftOrder.items || draftOrder.items.length === 0"
-                class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50"
+                class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
-                <Copy class="h-4 w-4 text-indigo-600" />
-                {{ copiedDraftLine ? 'คัดลอกข้อความสรุปบิลแล้ว!' : 'คัดลอกสรุปบิลส่งกลับ LINE' }}
+                <Copy class="h-3.5 w-3.5 text-slate-500" />
+                {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกส่ง LINE' }}
               </button>
 
               <button
                 @click="handleConfirmOrder"
                 :disabled="isConfirming || draftOrder.has_stock_warnings || !draftOrder.items || draftOrder.items.length === 0"
-                class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
               >
                 <CheckCircle2 class="h-4 w-4" />
                 {{
                   draftOrder.has_stock_warnings
-                    ? 'กรุณาปรับจำนวนหรือสลับสินค้าทดแทนก่อนยืนยัน'
+                    ? 'กรุณาปรับสต็อกก่อนยืนยัน'
                     : isConfirming
-                      ? 'กำลังบันทึกและล็อกสต็อก...'
-                      : 'ยืนยันใบสั่งซื้อ & ตัดสต็อกทันที (Confirm Order)'
+                      ? 'กำลังบันทึก...'
+                      : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
                 }}
               </button>
             </div>
@@ -885,99 +756,79 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- ==================== TAB 2: INVENTORY & AUDIT LEDGER ==================== -->
-      <div v-if="activeTab === 'inventory'" class="space-y-6">
+      <!-- ==================== TAB 2: INVENTORY ==================== -->
+      <div v-if="activeTab === 'inventory'" class="space-y-5">
         <ConcurrencySimulator :products="products" @refresh="loadAllData" />
 
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-base font-bold text-slate-900">คลังสินค้า B2B และเกณฑ์แจ้งเตือนสต็อกขั้นต่ำ (SKU Catalog)</h2>
-              <p class="text-xs text-slate-500">
-                สามารถกดปุ่ม "+10 เติมสต็อก" เพื่อเพิ่มสต็อกสินค้าและบันทึกลง Audit Ledger ได้ทันที
-              </p>
-            </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 class="text-sm font-bold text-slate-900">รายการสินค้าในคลัง</h2>
 
             <div class="flex flex-wrap items-center gap-2">
-              <div class="relative">
-                <Search class="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <div class="relative flex-1 sm:flex-none">
+                <Search class="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
                 <input
                   v-model="searchQuery"
                   type="text"
-                  placeholder="ค้นหา SKU, ชื่อสินค้า..."
-                  class="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  placeholder="ค้นหาสินค้า..."
+                  class="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none sm:w-48"
                 />
               </div>
 
               <select
                 v-model="selectedCategory"
-                class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
+                class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
               >
                 <option v-for="cat in categories" :key="cat" :value="cat">
-                  หมวดหมู่: {{ cat }}
+                  {{ cat === 'ALL' ? 'ทุกหมวดหมู่' : cat }}
                 </option>
               </select>
 
               <button
                 @click="exportProductsToCsv(filteredProducts)"
-                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
-                <Download class="h-3.5 w-3.5 text-indigo-600" />
-                Export CSV
+                <Download class="h-3.5 w-3.5" />
+                CSV
               </button>
             </div>
           </div>
 
           <div class="overflow-x-auto rounded-xl border border-slate-200">
             <table class="w-full text-left text-xs">
-              <thead class="border-b border-slate-200 bg-slate-50 font-semibold uppercase text-slate-500">
+              <thead class="border-b border-slate-200 bg-slate-50 text-slate-500">
                 <tr>
-                  <th class="px-4 py-3">รหัส SKU</th>
-                  <th class="px-4 py-3">ชื่อสินค้า & คำเรียกในแชท (Aliases)</th>
-                  <th class="px-4 py-3">หมวดหมู่</th>
-                  <th class="px-4 py-3 text-right">ราคา/หน่วย</th>
-                  <th class="px-4 py-3 text-right">สต็อกคงเหลือ</th>
-                  <th class="px-4 py-3 text-center">สถานะ</th>
-                  <th class="px-4 py-3 text-right">เติมสต็อก</th>
+                  <th class="px-3.5 py-2.5">SKU</th>
+                  <th class="px-3.5 py-2.5">สินค้า</th>
+                  <th class="px-3.5 py-2.5 text-right">ราคา</th>
+                  <th class="px-3.5 py-2.5 text-right">คงเหลือ</th>
+                  <th class="px-3.5 py-2.5 text-right">จัดการ</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-200 bg-white">
-                <tr v-for="prod in filteredProducts" :key="prod.id" class="hover:bg-slate-50/70">
-                  <td class="px-4 py-3.5 font-mono font-bold text-indigo-600">{{ prod.sku }}</td>
-                  <td class="px-4 py-3.5">
-                    <div class="font-semibold text-slate-900">{{ prod.name }}</div>
-                    <div class="mt-0.5 text-[11px] text-slate-500">คำพ้อง: {{ prod.aliases }}</div>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="prod in filteredProducts" :key="prod.id" class="hover:bg-slate-50/60">
+                  <td class="whitespace-nowrap px-3.5 py-3 font-mono font-semibold text-indigo-600">
+                    {{ prod.sku }}
                   </td>
-                  <td class="px-4 py-3.5 text-slate-600">{{ prod.category }}</td>
-                  <td class="px-4 py-3.5 text-right font-mono font-medium text-slate-700">
-                    ฿{{ formatCurrency(prod.unit_price) }} / {{ prod.unit }}
+                  <td class="px-3.5 py-3">
+                    <div class="font-medium text-slate-900">{{ prod.name }}</div>
+                    <div class="text-[11px] text-slate-400">{{ prod.category }}</div>
                   </td>
-                  <td class="px-4 py-3.5 text-right font-mono text-sm font-bold text-slate-900">
-                    {{ prod.stock }} {{ prod.unit }}
+                  <td class="whitespace-nowrap px-3.5 py-3 text-right font-mono text-slate-700">
+                    ฿{{ formatCurrency(prod.unit_price) }}
                   </td>
-                  <td class="px-4 py-3.5 text-center">
-                    <span
-                      v-if="prod.stock <= prod.min_stock"
-                      class="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800"
-                    >
-                      <AlertTriangle class="h-3 w-3" />
-                      ต่ำกว่าเกณฑ์ ({{ prod.min_stock }})
-                    </span>
-                    <span
-                      v-else
-                      class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700"
-                    >
-                      พร้อมขาย
+                  <td class="whitespace-nowrap px-3.5 py-3 text-right font-mono font-bold">
+                    <span :class="prod.stock <= prod.min_stock ? 'text-amber-600' : 'text-slate-900'">
+                      {{ prod.stock }} {{ prod.unit }}
                     </span>
                   </td>
-                  <td class="px-4 py-3.5 text-right">
+                  <td class="whitespace-nowrap px-3.5 py-3 text-right">
                     <button
                       @click="handleQuickRestock(prod, 10)"
                       :disabled="restockingId === prod.id"
-                      class="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
-                      <PlusCircle class="h-3.5 w-3.5" />
-                      +10 {{ prod.unit }}
+                      +10
                     </button>
                   </td>
                 </tr>
@@ -986,45 +837,43 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Stock Movement Audit Ledger -->
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h3 class="mb-4 text-sm font-bold text-slate-900">
-            สมุดบัญชีความเคลื่อนไหวสต็อก (Stock Movement Audit Ledger)
-          </h3>
+        <!-- Compact Stock Ledger -->
+        <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <h3 class="mb-3 text-sm font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก</h3>
           <div
             v-if="!stats?.recent_movements || stats.recent_movements.length === 0"
-            class="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500"
+            class="rounded-lg bg-slate-50 p-4 text-center text-xs text-slate-400"
           >
-            ยังไม่มีประวัติความเคลื่อนไหวสต็อก
+            ยังไม่มีรายการเคลื่อนไหว
           </div>
           <div v-else class="overflow-x-auto rounded-xl border border-slate-200">
             <table class="w-full text-left text-xs">
-              <thead class="border-b border-slate-200 bg-slate-50 font-semibold uppercase text-slate-500">
+              <thead class="border-b border-slate-200 bg-slate-50 text-slate-500">
                 <tr>
-                  <th class="px-4 py-3">เวลา</th>
-                  <th class="px-4 py-3">SKU</th>
-                  <th class="px-4 py-3">สินค้า</th>
-                  <th class="px-4 py-3 text-right">เปลี่ยนแปลง</th>
-                  <th class="px-4 py-3 text-right">คงเหลือสุทธิ</th>
-                  <th class="px-4 py-3">อ้างอิง / สาเหตุ</th>
+                  <th class="px-3.5 py-2.5">เวลา</th>
+                  <th class="px-3.5 py-2.5">สินค้า</th>
+                  <th class="px-3.5 py-2.5 text-right">จำนวน</th>
+                  <th class="px-3.5 py-2.5 text-right">คงเหลือ</th>
+                  <th class="px-3.5 py-2.5">อ้างอิง</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-200 bg-white">
+              <tbody class="divide-y divide-slate-100">
                 <tr v-for="mov in stats.recent_movements" :key="mov.id">
-                  <td class="px-4 py-3 text-slate-500">{{ formatDate(mov.created_at) }}</td>
-                  <td class="px-4 py-3 font-mono font-bold text-indigo-600">{{ mov.sku }}</td>
-                  <td class="px-4 py-3 font-medium text-slate-900">{{ mov.product_name }}</td>
+                  <td class="whitespace-nowrap px-3.5 py-2.5 text-slate-400">{{ formatDate(mov.created_at) }}</td>
+                  <td class="px-3.5 py-2.5 font-medium text-slate-900">{{ mov.product_name }}</td>
                   <td
                     :class="[
-                      'px-4 py-3 text-right font-mono font-bold',
+                      'whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-bold',
                       mov.change_qty < 0 ? 'text-rose-600' : 'text-emerald-600',
                     ]"
                   >
                     {{ mov.change_qty > 0 ? `+${mov.change_qty}` : mov.change_qty }}
                   </td>
-                  <td class="px-4 py-3 text-right font-mono font-semibold text-slate-800">{{ mov.balance_after }}</td>
-                  <td class="px-4 py-3 text-slate-600">
-                    <span class="font-mono font-semibold text-indigo-600">{{ mov.reference_id }}</span> • {{ mov.reason }}
+                  <td class="whitespace-nowrap px-3.5 py-2.5 text-right font-mono text-slate-700">
+                    {{ mov.balance_after }}
+                  </td>
+                  <td class="px-3.5 py-2.5 text-slate-500">
+                    <span class="font-mono text-indigo-600">{{ mov.reference_id }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -1033,99 +882,81 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- ==================== TAB 3: CONFIRMED ORDERS & TAX INVOICES ==================== -->
-      <div v-if="activeTab === 'orders'" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">ประวัติใบสั่งซื้อและใบกำกับภาษี (Order History)</h2>
-            <p class="text-xs text-slate-500">คลิกที่ปุ่ม "ดูใบกำกับภาษี" เพื่อเปิดเอกสาร สั่งพิมพ์ หรือกดยกเลิกบิลเพื่อคืนสต็อก</p>
-          </div>
+      <!-- ==================== TAB 3: ORDERS ==================== -->
+      <div v-if="activeTab === 'orders'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div class="mb-4 flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-900">ประวัติใบสั่งซื้อ</h2>
           <button
             v-if="orders.length > 0"
             @click="exportOrdersToCsv(orders)"
-            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+            class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
-            <Download class="h-3.5 w-3.5 text-indigo-600" />
-            Export ประวัติใบสั่งซื้อ (.CSV)
+            <Download class="h-3.5 w-3.5" />
+            Export CSV
           </button>
         </div>
 
         <div
           v-if="orders.length === 0"
-          class="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500"
+          class="rounded-xl bg-slate-50 p-8 text-center text-xs text-slate-400"
         >
-          ยังไม่มีคำสั่งซื้อที่ยืนยันแล้ว
+          ยังไม่มีประวัติใบสั่งซื้อ
         </div>
 
-        <div v-else class="space-y-3">
+        <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200">
           <div
             v-for="ord in orders"
             :key="ord.id"
-            class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:shadow-2xs"
+            class="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
           >
-            <div class="space-y-1">
+            <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-mono text-sm font-bold text-indigo-600">{{ ord.order_number }}</span>
-                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                  {{ ord.source_channel }}
-                </span>
+                <span class="font-mono text-xs font-bold text-indigo-600">{{ ord.order_number }}</span>
                 <span
                   v-if="ord.status === 'CANCELLED'"
-                  class="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200"
+                  class="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600"
                 >
-                  ยกเลิกบิล & คืนสต็อกแล้ว
+                  ยกเลิกแล้ว
                 </span>
                 <span
                   v-else
-                  class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200"
+                  class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
                 >
-                  ยืนยันตัดสต็อกแล้ว
+                  ยืนยันแล้ว
                 </span>
-                <span
-                  v-if="ord.needs_tax_invoice"
-                  class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700"
-                >
-                  ใบกำกับภาษี
-                </span>
+                <span class="text-xs text-slate-400">{{ formatDate(ord.created_at) }}</span>
               </div>
-              <div class="text-sm font-bold text-slate-900">
-                {{ ord.customer_name }} ({{ ord.customer_company || 'ลูกค้าทั่วไป' }})
-              </div>
-              <div class="text-xs text-slate-500">
-                วันที่: {{ formatDate(ord.created_at) }} • จำนวน {{ ord.items?.length || 0 }} รายการ • จัดส่ง:
-                {{ ord.shipping_address }}
+              <div class="truncate text-sm font-semibold text-slate-900">
+                {{ ord.customer_name }}
+                <span v-if="ord.customer_company" class="font-normal text-slate-500">({{ ord.customer_company }})</span>
               </div>
             </div>
 
-            <div class="flex items-center gap-3">
-              <div class="text-right">
-                <div class="text-xs text-slate-500">ยอดสุทธิ (รวม VAT)</div>
-                <div class="font-mono text-base font-bold text-slate-900">฿{{ formatCurrency(ord.grand_total) }}</div>
+            <div class="flex items-center justify-between gap-3 sm:justify-end">
+              <div class="font-mono text-sm font-bold text-slate-900">
+                ฿{{ formatCurrency(ord.grand_total) }}
               </div>
-
-              <button
-                v-if="ord.status !== 'CANCELLED'"
-                @click="handleCancelOrder(ord.id)"
-                class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-              >
-                <Ban class="h-3.5 w-3.5" />
-                ยกเลิกบิล
-              </button>
-
-              <button
-                @click="selectedInvoiceOrder = ord"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-700"
-              >
-                <Package class="h-4 w-4" />
-                ดูใบกำกับภาษี
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button
+                  v-if="ord.status !== 'CANCELLED'"
+                  @click="handleCancelOrder(ord.id)"
+                  class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  @click="selectedInvoiceOrder = ord"
+                  class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                >
+                  ดูบิล
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </main>
 
-    <!-- Tax Invoice & Delivery Order Modal -->
     <InvoiceModal
       :order="selectedInvoiceOrder"
       @close="selectedInvoiceOrder = null"
