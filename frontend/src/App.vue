@@ -1098,15 +1098,6 @@ onMounted(async () => {
                 />
               </div>
 
-              <select
-                v-model="selectedCategory"
-                class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700"
-              >
-                <option v-for="cat in categories" :key="cat" :value="cat">
-                  {{ cat === 'ALL' ? 'ทุกหมวดหมู่' : cat }}
-                </option>
-              </select>
-
               <button
                 @click="exportProductsToCsv(filteredProducts)"
                 class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -1115,6 +1106,22 @@ onMounted(async () => {
                 CSV
               </button>
             </div>
+          </div>
+
+          <div class="mb-3 flex flex-wrap gap-1.5">
+            <button
+              v-for="cat in categories"
+              :key="cat"
+              @click="selectedCategory = cat"
+              :class="[
+                'rounded-lg px-2.5 py-1 text-xs font-medium transition',
+                selectedCategory === cat
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70',
+              ]"
+            >
+              {{ cat === 'ALL' ? 'ทั้งหมด' : cat }}
+            </button>
           </div>
 
           <div class="overflow-x-auto rounded-xl border border-slate-200">
