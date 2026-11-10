@@ -98,6 +98,57 @@ func (s *OrderService) GetProducts(search, category string) ([]models.Product, e
 	return products, nil
 }
 
+type CreateProductInput struct {
+	SKU       string  `json:"sku"`
+	Name      string  `json:"name" binding:"required"`
+	Category  string  `json:"category"`
+	Unit      string  `json:"unit"`
+	UnitPrice float64 `json:"unit_price" binding:"required,min=1"`
+	Stock     int     `json:"stock"`
+	Aliases   string  `json:"aliases"`
+}
+
+func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return nil, errors.New("กรุณาระบุชื่อสินค้า")
+	}
+	sku := strings.ToUpper(strings.TrimSpace(in.SKU))
+	if sku == "" {
+		sku = fmt.Sprintf("SKU-%s", strings.ToUpper(uuid.NewString()[:6]))
+	}
+	cat := strings.TrimSpace(in.Category)
+	if cat == "" {
+		cat = "General Supplies"
+	}
+	unit := strings.TrimSpace(in.Unit)
+	if unit == "" {
+		unit = "ชิ้น"
+	}
+	aliases := strings.TrimSpace(in.Aliases)
+	if aliases == "" {
+		aliases = strings.ToLower(name)
+	} else {
+		aliases = strings.ToLower(name) + "," + strings.ToLower(aliases)
+	}
+
+	prod := models.Product{
+		SKU:       sku,
+		Name:      name,
+		Category:  cat,
+		Unit:      unit,
+		UnitPrice: in.UnitPrice,
+		Stock:     in.Stock,
+		MinStock:  5,
+		Aliases:   aliases,
+		UpdatedAt: time.Now(),
+	}
+	if err := s.db.Create(&prod).Error; err != nil {
+		return nil, err
+	}
+	return &prod, nil
+}
+
 func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error) {
 	var catalog []models.Product
 	if err := s.db.Order("id ASC").Find(&catalog).Error; err != nil {

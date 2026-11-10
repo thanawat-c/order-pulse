@@ -28,6 +28,7 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 		api.GET("/stats", handler.GetDashboardStats)
 
 		api.GET("/products", handler.GetProducts)
+		api.POST("/products", handler.CreateProduct)
 		api.PATCH("/products/:id/stock", handler.AdjustProductStock)
 		api.POST("/products/reset-demo", handler.ResetDemoData)
 

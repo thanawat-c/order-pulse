@@ -64,6 +64,20 @@ func (h *APIHandler) GetProducts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"products": products})
 }
 
+func (h *APIHandler) CreateProduct(c *gin.Context) {
+	var req services.CreateProductInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณาระบุชื่อสินค้าและราคาต่อหน่วยให้ถูกต้อง"})
+		return
+	}
+	prod, err := h.orderService.CreateProduct(req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"product": prod})
+}
+
 type restockRequest struct {
 	AddQuantity int    `json:"add_quantity" binding:"required"`
 	Reason      string `json:"reason"`

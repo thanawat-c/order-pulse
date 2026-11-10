@@ -38,6 +38,7 @@ type ParseOrderResult struct {
 	NeedsTaxInvoice   bool              `json:"needs_tax_invoice"`
 	Notes             string            `json:"notes"`
 	Items             []ParsedOrderItem `json:"items"`
+	UnmatchedItems    []string          `json:"unmatched_items"`
 	SubTotal          float64           `json:"sub_total"`
 	VatAmount         float64           `json:"vat_amount"`
 	GrandTotal        float64           `json:"grand_total"`
@@ -318,6 +319,7 @@ func (s *AIExtractorService) parseWithHybridNLP(rawText string, catalog []models
 		ShippingAddress:  "จัดส่งตามที่อยู่เดิมในระบบ",
 		NeedsTaxInvoice:  false,
 		Items:            make([]ParsedOrderItem, 0),
+		UnmatchedItems:   make([]string, 0),
 		ExtractionEngine: "OrderPulse Hybrid Semantic NLP Engine",
 	}
 
@@ -357,6 +359,9 @@ func (s *AIExtractorService) parseWithHybridNLP(rawText string, catalog []models
 
 		prod, conf, reason := matchSegmentToCatalog(segTrim, catalog, skuMap)
 		if prod == nil {
+			if !isMetadataSegment(segTrim) {
+				res.UnmatchedItems = append(res.UnmatchedItems, segTrim)
+			}
 			continue
 		}
 
@@ -449,10 +454,19 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 	bestReason := ""
 
 	for _, p := range catalog {
+		// Also check if the product Name itself or words in Name match
+		nameLower := strings.ToLower(p.Name)
+		if nameLower != "" && (strings.Contains(lower, nameLower) || strings.Contains(nameLower, lower)) && utf8.RuneCountInString(lower) >= 3 {
+			pCopy := p
+			bestProd = &pCopy
+			bestScore = 0.94
+			bestReason = fmt.Sprintf("ตรงกับชื่อสินค้า '%s'", p.Name)
+		}
+
 		aliases := strings.Split(strings.ToLower(p.Aliases), ",")
 		for _, alias := range aliases {
 			alias = strings.TrimSpace(alias)
-			if alias != "" && strings.Contains(lower, alias) {
+			if alias != "" && (strings.Contains(lower, alias) || (utf8.RuneCountInString(lower) >= 3 && strings.Contains(alias, lower))) {
 				score := 0.93
 				if score > bestScore {
 					pCopy := p
@@ -465,6 +479,21 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 	}
 
 	return bestProd, bestScore, bestReason
+}
+
+func isMetadataSegment(seg string) bool {
+	lower := strings.ToLower(seg)
+	metaKeywords := []string{
+		"คุณ", "บริษัท", "บจก", "หจก", "ร้าน", "โทร", "เบอร์", "ส่งที่", "จัดส่ง",
+		"ที่อยู่", "แขวง", "เขต", "กรุงเทพ", "กทม", "ใบกำกับภาษี", "ผู้เสียภาษี",
+		"รบกวน", "ด่วนครับ", "ด่วนค่ะ", "ขอบคุณ",
+	}
+	for _, kw := range metaKeywords {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 func extractQuantityFromSegment(seg string) int {

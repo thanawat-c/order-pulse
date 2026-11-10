@@ -74,6 +74,47 @@ const copiedDraftLine = ref(false)
 const manualProductId = ref<number>(0)
 const manualQty = ref<number>(1)
 
+const showQuickCreateProduct = ref(false)
+const newProdName = ref('')
+const newProdPrice = ref<number>(150)
+const newProdStock = ref<number>(20)
+const newProdUnit = ref('ชิ้น')
+const newProdAliases = ref('')
+const isCreatingProd = ref(false)
+
+function openQuickCreateFromUnmatched(rawPhrase: string) {
+  const cleaned = rawPhrase.replace(/^(อยากได้|เอา|สั่ง|ขอ|รับ)\s*/, '').trim()
+  newProdName.value = cleaned || rawPhrase
+  newProdAliases.value = rawPhrase
+  newProdPrice.value = 150
+  newProdStock.value = 20
+  showQuickCreateProduct.value = true
+}
+
+async function handleCreateProduct() {
+  if (!newProdName.value.trim()) return
+  isCreatingProd.value = true
+  try {
+    await api.createProduct({
+      name: newProdName.value.trim(),
+      unit_price: Number(newProdPrice.value) || 100,
+      stock: Number(newProdStock.value) || 10,
+      unit: newProdUnit.value.trim() || 'ชิ้น',
+      aliases: newProdAliases.value.trim(),
+    })
+    showQuickCreateProduct.value = false
+    newProdName.value = ''
+    newProdAliases.value = ''
+    await loadAllData()
+    await handleParseChat()
+    successBanner.value = 'เพิ่มสินค้าใหม่เข้าคลังและดึงเข้าใบสั่งซื้อแล้ว'
+  } catch (err: any) {
+    parseError.value = err.message || 'ไม่สามารถเพิ่มสินค้าได้'
+  } finally {
+    isCreatingProd.value = false
+  }
+}
+
 const activeInboxMessage = computed(() =>
   inboxMessages.value.find((m) => m.id === activeInboxId.value)
 )
@@ -791,10 +832,73 @@ onMounted(async () => {
                 </div>
 
                 <div
+                  v-if="draftOrder.unmatched_items && draftOrder.unmatched_items.length > 0"
+                  class="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs"
+                >
+                  <div class="font-semibold text-amber-900">
+                    ไม่พบสินค้านี้ในคลัง ({{ draftOrder.unmatched_items.join(', ') }})
+                  </div>
+                  <p class="mt-0.5 text-[11px] text-amber-700">
+                    เลือกเทียบกับสินค้าที่มีอยู่ หรือเพิ่มเป็นสินค้าใหม่เข้าคลัง:
+                  </p>
+                  <div class="mt-2 flex flex-wrap gap-2">
+                    <button
+                      @click="showAddItemPicker = true"
+                      class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      เลือกสินค้าที่มีในคลัง
+                    </button>
+                    <button
+                      @click="openQuickCreateFromUnmatched(draftOrder.unmatched_items[0])"
+                      class="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                    >
+                      + เพิ่ม "{{ draftOrder.unmatched_items[0] }}" เข้าคลังสินค้า
+                    </button>
+                  </div>
+
+                  <!-- Quick Create Product Inline Form -->
+                  <div
+                    v-if="showQuickCreateProduct"
+                    class="mt-3 space-y-2 border-t border-amber-200 pt-2.5"
+                  >
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <input
+                        v-model="newProdName"
+                        type="text"
+                        placeholder="ชื่อสินค้า"
+                        class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-2"
+                      />
+                      <input
+                        v-model.number="newProdPrice"
+                        type="number"
+                        min="1"
+                        placeholder="ราคา (฿)"
+                        class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+                      />
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                      <button
+                        @click="showQuickCreateProduct = false"
+                        class="text-xs text-slate-500 hover:text-slate-700"
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        @click="handleCreateProduct"
+                        :disabled="isCreatingProd"
+                        class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        {{ isCreatingProd ? 'กำลังบันทึก...' : 'บันทึกเข้าคลัง & ดึงลงบิล' }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div
                   v-if="draftOrder.items.length === 0"
                   class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400"
                 >
-                  ยังไม่มีรายการสินค้า
+                  ยังไม่มีรายการสินค้าที่ตรงกับในคลัง
                 </div>
 
                 <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200">

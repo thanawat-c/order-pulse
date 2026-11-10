@@ -33,6 +33,7 @@ export interface ParseOrderResult {
   needs_tax_invoice: boolean
   notes: string
   items: ParsedOrderItem[]
+  unmatched_items?: string[]
   sub_total: number
   vat_amount: number
   grand_total: number

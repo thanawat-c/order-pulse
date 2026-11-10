@@ -42,6 +42,22 @@ export const api = {
     return res.products || []
   },
 
+  async createProduct(payload: {
+    sku?: string
+    name: string
+    category?: string
+    unit?: string
+    unit_price: number
+    stock: number
+    aliases?: string
+  }): Promise<Product> {
+    const res = await request<{ product: Product }>('/products', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return res.product
+  },
+
   async restockProduct(productId: number, addQuantity: number, reason = 'Manual Restock'): Promise<Product> {
     const res = await request<{ product: Product }>(`/products/${productId}/stock`, {
       method: 'PATCH',
