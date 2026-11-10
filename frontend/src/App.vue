@@ -6,20 +6,20 @@ import {
   CheckCircle2,
   ArrowRightLeft,
   Plus,
+  Minus,
   Trash2,
-  RefreshCw,
   Search,
   MessageSquareText,
   Layers,
   Receipt,
   RotateCcw,
-  Ban,
   Copy,
   Download,
   Send,
+  Pencil,
+  X,
 } from 'lucide-vue-next'
 import { api } from './services/api'
-import { CHAT_PRESETS } from './data/presets'
 import {
   buildLineDraftSummary,
   exportOrdersToCsv,
@@ -37,7 +37,6 @@ import InvoiceModal from './components/InvoiceModal.vue'
 import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
 
 const activeTab = ref<'workbench' | 'inventory' | 'orders'>('workbench')
-const activePresetId = ref<string>(CHAT_PRESETS[0].id)
 
 const stats = ref<DashboardStats | null>(null)
 const products = ref<Product[]>([])
@@ -46,24 +45,20 @@ const inboxMessages = ref<ChatMessage[]>([])
 const activeInboxId = ref<number | undefined>(undefined)
 const loadingInit = ref(false)
 
-const showWebhookSim = ref(false)
-const simSenderName = ref('คุณวรพล (บจก. สยามเทค)')
-const simChannel = ref('LINE OA')
-const simText = ref(
-  `คุณวรพล บริษัท สยามเทค จำกัด โทร 082-333-4444
-สั่งของด่วนครับ:
-- สายแลน cat6 10 เมตร 4 เส้น
-- เครื่องสำรองไฟ ups 1 เครื่อง
-ส่งที่ 55 ถ.พระราม 9 ห้วยขวาง กทม. 10310
-ขอใบกำกับภาษี เลขผู้เสียภาษี 0105562223334`
-)
+const isEditingCustomer = ref(false)
+const showAddItemPicker = ref(false)
+const showNewChatBox = ref(false)
+
+const newChatSender = ref('')
+const newChatChannel = ref('LINE OA')
+const newChatText = ref('')
 const isSendingWebhook = ref(false)
 
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
 const restockingId = ref<number | null>(null)
 
-const rawChatInput = ref(CHAT_PRESETS[0].text)
+const rawChatInput = ref('')
 const sourceChannel = ref('LINE OA')
 const isParsing = ref(false)
 const isConfirming = ref(false)
@@ -79,11 +74,9 @@ const copiedDraftLine = ref(false)
 const manualProductId = ref<number>(0)
 const manualQty = ref<number>(1)
 
-const shortPresetNames: Record<string, string> = {
-  'office-it-urgent': 'ตัวอย่าง 1: สั่งปกติ',
-  'out-of-stock-substitute': 'ตัวอย่าง 2: ของหมด/สลับรุ่น',
-  'pos-retail-branch': 'ตัวอย่าง 3: ร้านค้าปลีก',
-}
+const activeInboxMessage = computed(() =>
+  inboxMessages.value.find((m) => m.id === activeInboxId.value)
+)
 
 const categories = computed(() => {
   const set = new Set<string>(['ALL'])
@@ -122,6 +115,11 @@ function formatDate(iso: string): string {
     dateStyle: 'short',
     timeStyle: 'short',
   })
+}
+
+function getInitial(name: string): string {
+  const cleaned = name.replace(/^คุณ/, '').trim()
+  return cleaned ? cleaned.charAt(0) : 'ล'
 }
 
 async function handleCopyDraftForLine() {
@@ -166,49 +164,39 @@ function selectInboxMessage(msg: ChatMessage) {
   activeInboxId.value = msg.id
   rawChatInput.value = msg.raw_text
   sourceChannel.value = msg.channel
+  isEditingCustomer.value = false
+  showAddItemPicker.value = false
   parseError.value = ''
   confirmError.value = ''
   handleParseChat()
 }
 
-async function handleSendWebhookSim() {
-  if (!simText.value.trim()) return
+async function handleSendNewChat() {
+  if (!newChatText.value.trim()) return
   isSendingWebhook.value = true
   try {
     const newMsg = await api.sendWebhookMessage({
-      sender_name: simSenderName.value,
-      channel: simChannel.value,
-      text: simText.value,
+      sender_name: newChatSender.value.trim() || undefined,
+      channel: newChatChannel.value,
+      text: newChatText.value,
     })
+    newChatText.value = ''
+    newChatSender.value = ''
+    showNewChatBox.value = false
     await loadAllData()
-    showWebhookSim.value = false
     selectInboxMessage(newMsg)
-    successBanner.value = `ได้รับแชทใหม่จาก ${newMsg.sender_name} ผ่าน Webhook แล้ว`
   } catch (err: any) {
-    parseError.value = err.message || 'ไม่สามารถส่ง Webhook ได้'
+    parseError.value = err.message || 'ไม่สามารถส่งข้อความได้'
   } finally {
     isSendingWebhook.value = false
   }
 }
 
-function selectPreset(preset: (typeof CHAT_PRESETS)[0]) {
-  activePresetId.value = preset.id
-  rawChatInput.value = preset.text
-  sourceChannel.value = preset.channel
-  parseError.value = ''
-  confirmError.value = ''
-  handleParseChat()
-}
-
 async function handleParseChat() {
-  if (!rawChatInput.value.trim()) {
-    parseError.value = 'กรุณากรอกข้อความแชท'
-    return
-  }
+  if (!rawChatInput.value.trim()) return
   isParsing.value = true
   parseError.value = ''
   confirmError.value = ''
-  successBanner.value = ''
 
   try {
     const res = await api.parseChatOrder(rawChatInput.value)
@@ -253,6 +241,13 @@ function recalculateDraftTotals() {
   draftOrder.value.has_stock_warnings = hasWarnings
 }
 
+function stepItemQty(item: ParsedOrderItem, delta: number) {
+  const next = item.requested_qty + delta
+  if (next < 1) return
+  item.requested_qty = next
+  recalculateDraftTotals()
+}
+
 function swapWithSubstitute(item: ParsedOrderItem) {
   if (!item.substitute_product) return
   const sub = item.substitute_product
@@ -269,17 +264,6 @@ function adjustQtyToAvailable(item: ParsedOrderItem) {
     item.requested_qty = item.available_stock
     recalculateDraftTotals()
   }
-}
-
-function changeItemProduct(item: ParsedOrderItem, newProductId: number) {
-  const found = products.value.find((p) => p.id === Number(newProductId))
-  if (!found) return
-  item.matched_product = found
-  item.available_stock = found.stock
-  item.match_confidence = 1.0
-  item.match_reason = 'Manual'
-  item.substitute_product = undefined
-  recalculateDraftTotals()
 }
 
 function removeDraftItem(index: number) {
@@ -305,6 +289,7 @@ function addManualDraftItem() {
     line_total: found.unit_price * qty,
   })
   manualQty.value = 1
+  showAddItemPicker.value = false
   recalculateDraftTotals()
 }
 
@@ -400,101 +385,94 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900">
-    <!-- Minimal Header -->
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-      <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
-        <div class="flex items-center gap-2.5">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <Sparkles class="h-4 w-4" />
+  <div class="min-h-screen bg-slate-100/80 text-slate-900">
+    <!-- Top App Bar (Page365 / LINE OA Manager Style) -->
+    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div class="flex items-center gap-6">
+          <div class="flex items-center gap-2">
+            <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+              <Sparkles class="h-4 w-4" />
+            </div>
+            <span class="text-base font-bold tracking-tight text-slate-900">OrderPulse</span>
           </div>
-          <span class="text-base font-bold tracking-tight text-slate-900">OrderPulse</span>
+
+          <nav class="flex items-center gap-1">
+            <button
+              @click="activeTab = 'workbench'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                activeTab === 'workbench'
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+              ]"
+            >
+              <MessageSquareText class="h-3.5 w-3.5" />
+              <span>แชท & ออกบิล</span>
+            </button>
+            <button
+              @click="activeTab = 'inventory'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                activeTab === 'inventory'
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+              ]"
+            >
+              <Layers class="h-3.5 w-3.5" />
+              <span>คลังสินค้า</span>
+              <span
+                v-if="stats && stats.low_stock_count + stats.out_of_stock_count > 0"
+                class="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-800"
+              >
+                {{ stats.low_stock_count + stats.out_of_stock_count }}
+              </span>
+            </button>
+            <button
+              @click="activeTab = 'orders'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                activeTab === 'orders'
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+              ]"
+            >
+              <Receipt class="h-3.5 w-3.5" />
+              <span>ประวัติบิล ({{ orders.length }})</span>
+            </button>
+          </nav>
         </div>
 
-        <nav class="flex items-center rounded-lg bg-slate-100 p-1">
-          <button
-            @click="activeTab = 'workbench'"
-            :class="[
-              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition',
-              activeTab === 'workbench' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
-            ]"
-          >
-            <MessageSquareText class="h-3.5 w-3.5" />
-            <span>สร้างออเดอร์</span>
-          </button>
-          <button
-            @click="activeTab = 'inventory'"
-            :class="[
-              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition',
-              activeTab === 'inventory' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
-            ]"
-          >
-            <Layers class="h-3.5 w-3.5" />
-            <span>คลังสินค้า</span>
-            <span
-              v-if="stats && stats.low_stock_count > 0"
-              class="rounded-full bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800"
-            >
-              {{ stats.low_stock_count }}
-            </span>
-          </button>
-          <button
-            @click="activeTab = 'orders'"
-            :class="[
-              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition',
-              activeTab === 'orders' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
-            ]"
-          >
-            <Receipt class="h-3.5 w-3.5" />
-            <span>ประวัติบิล ({{ orders.length }})</span>
-          </button>
-        </nav>
+        <div class="flex items-center gap-3">
+          <div class="hidden items-center gap-4 text-xs md:flex">
+            <div class="text-slate-500">
+              ยอดขายสุทธิ:
+              <span class="font-mono font-bold text-slate-900">฿{{ formatCurrency(stats?.total_revenue || 0) }}</span>
+            </div>
+            <div class="h-3.5 w-px bg-slate-200"></div>
+            <div class="text-slate-500">
+              ยืนยันแล้ว:
+              <span class="font-mono font-bold text-slate-900">{{ stats?.total_orders || 0 }} บิล</span>
+            </div>
+          </div>
 
-        <button
-          @click="handleResetDemo"
-          title="รีเซ็ตข้อมูล"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-        >
-          <RotateCcw class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline">รีเซ็ต</span>
-        </button>
+          <button
+            @click="handleResetDemo"
+            title="รีเซ็ตข้อมูลเริ่มต้น"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+          >
+            <RotateCcw class="h-3.5 w-3.5" />
+            <span class="hidden sm:inline">รีเซ็ตข้อมูล</span>
+          </button>
+        </div>
       </div>
     </header>
 
-    <main class="mx-auto max-w-6xl px-4 py-5 sm:px-6">
-      <!-- Compact Summary Strip -->
-      <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div class="text-xs text-slate-500">ยอดขายสุทธิ</div>
-          <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 sm:text-xl">
-            ฿{{ formatCurrency(stats?.total_revenue || 0) }}
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div class="text-xs text-slate-500">ออเดอร์ยืนยันแล้ว</div>
-          <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 sm:text-xl">
-            {{ stats?.total_orders || 0 }} <span class="font-sans text-xs font-normal text-slate-400">บิล</span>
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div class="text-xs text-slate-500">สินค้าในคลัง</div>
-          <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 sm:text-xl">
-            {{ stats?.total_products || 0 }} <span class="font-sans text-xs font-normal text-slate-400">รายการ</span>
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div class="text-xs text-slate-500">สต็อกใกล้หมด / หมด</div>
-          <div class="mt-0.5 font-mono text-lg font-bold text-amber-600 sm:text-xl">
-            {{ (stats?.low_stock_count || 0) + (stats?.out_of_stock_count || 0) }}
-            <span class="font-sans text-xs font-normal text-slate-400">รายการ</span>
-          </div>
-        </div>
-      </div>
-
+    <main class="mx-auto max-w-7xl px-4 py-4 sm:px-6">
       <!-- Notification Banner -->
       <div
         v-if="successBanner"
-        class="mb-5 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs sm:text-sm font-medium text-emerald-800"
+        class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
       >
         <div class="flex items-center gap-2">
           <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
@@ -503,385 +481,459 @@ onMounted(async () => {
         <button @click="successBanner = ''" class="text-xs text-emerald-700 underline">ปิด</button>
       </div>
 
-      <!-- ==================== TAB 1: WORKBENCH ==================== -->
-      <div v-if="activeTab === 'workbench'" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        <!-- Left Column: Incoming Webhook Inbox & Chat Input (5 cols on lg) -->
-        <div class="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-5">
-          <div class="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-bold text-slate-900">แชทสั่งซื้อจากลูกค้า (Webhook)</h2>
-              <p class="text-[11px] text-slate-500">เลือกแชทจากคิว หรือวางข้อความแชทเพื่อให้ AI สกัดใบสั่งซื้อ</p>
-            </div>
+      <!-- ==================== TAB 1: 3-PANE CHAT COMMERCE DESK (LINE OA / Page365 Template) ==================== -->
+      <div
+        v-if="activeTab === 'workbench'"
+        class="grid min-h-[calc(100vh-7.5rem)] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12"
+      >
+        <!-- PANE 1 (Left 3 cols): Customer Chat List -->
+        <aside class="flex flex-col border-b border-slate-200 bg-white lg:col-span-3 lg:border-b-0 lg:border-r">
+          <div class="flex h-12 items-center justify-between border-b border-slate-100 px-4">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
+              แชทลูกค้า ({{ inboxMessages.length }})
+            </span>
             <button
-              @click="showWebhookSim = !showWebhookSim"
-              class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+              @click="showNewChatBox = !showNewChatBox"
+              class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
             >
-              <Send class="h-3 w-3" />
-              {{ showWebhookSim ? 'ปิด' : '+ จำลองทัก LINE' }}
+              <Plus class="h-3 w-3" />
+              จำลองแชทเข้า
             </button>
           </div>
 
-          <!-- Simulate Incoming Webhook Panel -->
-          <div
-            v-if="showWebhookSim"
-            class="mb-3.5 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3"
-          >
-            <div class="flex items-center justify-between text-xs font-semibold text-emerald-900">
-              <span>จำลองลูกค้าส่งข้อความเข้า Webhook (`/api/v1/webhooks/line`)</span>
+          <!-- New Incoming Webhook Simulator Drawer -->
+          <div v-if="showNewChatBox" class="border-b border-slate-200 bg-slate-50 p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-700">
+              <span>จำลองลูกค้าทักแชทใหม่</span>
+              <button @click="showNewChatBox = false" class="text-slate-400 hover:text-slate-600">
+                <X class="h-3.5 w-3.5" />
+              </button>
             </div>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <input
-                v-model="simSenderName"
-                type="text"
-                placeholder="ชื่อผู้ส่ง..."
-                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-2"
-              />
-              <select
-                v-model="simChannel"
-                class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
-              >
-                <option value="LINE OA">LINE OA</option>
-                <option value="Facebook Page">Facebook</option>
-              </select>
-            </div>
+            <input
+              v-model="newChatSender"
+              type="text"
+              placeholder="ชื่อลูกค้า (เช่น คุณวิชัย บจก. ไทยเทค)"
+              class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+            />
             <textarea
-              v-model="simText"
-              rows="4"
-              class="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800"
+              v-model="newChatText"
+              rows="3"
+              placeholder="พิมพ์ข้อความสั่งซื้อ เช่น สายแลน cat6 10 เมตร 5 เส้น..."
+              class="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
             ></textarea>
             <button
-              @click="handleSendWebhookSim"
-              :disabled="isSendingWebhook"
-              class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              @click="handleSendNewChat"
+              :disabled="isSendingWebhook || !newChatText.trim()"
+              class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              <Send class="h-3.5 w-3.5" />
-              {{ isSendingWebhook ? 'กำลังส่งเข้า Webhook...' : 'ส่งข้อความเข้า Inbox (ยังไม่ตัดสต็อก)' }}
+              <Send class="h-3 w-3" />
+              ส่งเข้า LINE Webhook
             </button>
           </div>
 
-          <!-- Incoming Webhook Queue -->
-          <div class="mb-3 max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
+          <!-- Clean Inbox List -->
+          <div class="flex-1 divide-y divide-slate-100 overflow-y-auto">
             <button
               v-for="msg in inboxMessages"
               :key="msg.id"
               @click="selectInboxMessage(msg)"
               :class="[
-                'w-full rounded-xl border p-2.5 text-left transition',
-                activeInboxId === msg.id
-                  ? 'border-indigo-600 bg-indigo-50/50'
-                  : 'border-slate-200 bg-white hover:bg-slate-50',
+                'flex w-full items-start gap-3 px-4 py-3.5 text-left transition',
+                activeInboxId === msg.id ? 'bg-indigo-50/70' : 'hover:bg-slate-50',
               ]"
             >
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex min-w-0 items-center gap-1.5">
-                  <span
-                    :class="[
-                      'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold',
-                      msg.channel.includes('LINE')
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-blue-100 text-blue-800',
-                    ]"
-                  >
-                    {{ msg.channel.includes('LINE') ? 'LINE' : 'FB' }}
-                  </span>
-                  <span class="truncate text-xs font-semibold text-slate-900">{{ msg.sender_name }}</span>
-                </div>
-                <span
-                  v-if="msg.status === 'PROCESSED'"
-                  class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-                >
-                  ออกบิลแล้ว
-                </span>
-                <span
-                  v-else
-                  class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
-                >
-                  รอตรวจ
-                </span>
+              <div
+                :class="[
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
+                  msg.channel.includes('LINE') ? 'bg-emerald-500' : 'bg-blue-600',
+                ]"
+              >
+                {{ getInitial(msg.sender_name) }}
               </div>
-              <p class="mt-1 truncate text-xs text-slate-500">{{ msg.raw_text }}</p>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="truncate text-xs font-bold text-slate-900">{{ msg.sender_name }}</span>
+                  <span
+                    v-if="msg.status === 'PROCESSED'"
+                    class="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
+                  >
+                    ออกบิลแล้ว
+                  </span>
+                  <span
+                    v-else
+                    class="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                    title="รอตรวจสอบ"
+                  ></span>
+                </div>
+                <p class="mt-0.5 truncate text-xs text-slate-500">{{ msg.raw_text }}</p>
+                <div class="mt-1 flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <span>{{ msg.channel }}</span>
+                  <span>•</span>
+                  <span>{{ formatDate(msg.created_at) }}</span>
+                </div>
+              </div>
             </button>
           </div>
+        </aside>
 
-          <!-- Editable Chat Textarea -->
-          <div class="mb-1.5 flex items-center justify-between text-xs text-slate-500">
-            <span>ข้อความที่เลือก (แก้ไขหรือวางข้อความใหม่ได้)</span>
-            <span class="font-medium text-slate-600">{{ sourceChannel }}</span>
+        <!-- PANE 2 (Center 4 cols): Chat Conversation Stream -->
+        <section class="flex flex-col border-b border-slate-200 bg-slate-50/60 lg:col-span-4 lg:border-b-0 lg:border-r">
+          <!-- Chat Room Header -->
+          <div class="flex h-12 items-center justify-between border-b border-slate-200 bg-white px-4">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="truncate text-xs font-bold text-slate-900">
+                {{ activeInboxMessage?.sender_name || 'ข้อความแชทสั่งซื้อ' }}
+              </span>
+              <span
+                class="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
+              >
+                {{ sourceChannel }}
+              </span>
+            </div>
+            <span v-if="isParsing" class="text-[11px] text-indigo-600 font-medium">กำลังวิเคราะห์...</span>
           </div>
-          <textarea
-            v-model="rawChatInput"
-            rows="6"
-            placeholder="วางข้อความแชทลูกค้าที่นี่..."
-            class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-          ></textarea>
 
-          <div v-if="parseError" class="mt-2 text-xs text-rose-600">{{ parseError }}</div>
+          <!-- Chat Bubble Area -->
+          <div class="flex-1 space-y-4 overflow-y-auto p-4">
+            <div class="flex items-start gap-2.5">
+              <div
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white"
+              >
+                {{ getInitial(activeInboxMessage?.sender_name || 'ลูกค้า') }}
+              </div>
+              <div class="max-w-[90%] rounded-2xl rounded-tl-xs border border-slate-200 bg-white p-3.5 shadow-2xs">
+                <p class="whitespace-pre-line text-xs leading-relaxed text-slate-800">{{ rawChatInput }}</p>
+              </div>
+            </div>
 
-          <button
-            @click="handleParseChat"
-            :disabled="isParsing"
-            class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <RefreshCw v-if="isParsing" class="h-4 w-4 animate-spin" />
-            <Sparkles v-else class="h-4 w-4" />
-            {{ isParsing ? 'กำลังวิเคราะห์...' : 'สกัดรายการสั่งซื้อ' }}
-          </button>
-        </div>
+            <!-- AI Status Pill in Chat -->
+            <div v-if="draftOrder" class="flex justify-center">
+              <div class="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50/80 px-3 py-1 text-[11px] font-medium text-indigo-700">
+                <Sparkles class="h-3 w-3" />
+                AI ดึงรายการสินค้า {{ draftOrder.items.length }} รายการเข้าใบสั่งซื้อทางขวาแล้ว
+              </div>
+            </div>
 
-        <!-- Right Column: Draft Order (7 cols on lg) -->
-        <div class="min-w-0 lg:col-span-7">
-          <div v-if="draftOrder" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-            <!-- Header -->
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div v-if="parseError" class="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-600">
+              {{ parseError }}
+            </div>
+          </div>
+
+          <!-- Bottom Quick Paste / Edit Chat Bar -->
+          <div class="border-t border-slate-200 bg-white p-3">
+            <div class="flex items-end gap-2">
+              <textarea
+                v-model="rawChatInput"
+                rows="2"
+                placeholder="วางข้อความแชทหรือแก้ไขข้อความที่นี่..."
+                class="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              ></textarea>
+              <button
+                @click="handleParseChat"
+                :disabled="isParsing"
+                class="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <Sparkles class="h-3.5 w-3.5" />
+                วิเคราะห์
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 3 (Right 5 cols): Clean Order Sheet (Shopify / Page365 Receipt Style) -->
+        <section class="flex flex-col bg-white lg:col-span-5">
+          <!-- Order Sheet Header -->
+          <div class="flex h-12 items-center justify-between border-b border-slate-100 px-5">
+            <div class="flex items-center gap-2">
               <h2 class="text-sm font-bold text-slate-900">ใบสั่งซื้อ</h2>
               <span
+                v-if="activeInboxMessage?.status === 'PROCESSED'"
+                class="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700"
+              >
+                {{ activeInboxMessage.order_number }}
+              </span>
+            </div>
+
+            <div v-if="draftOrder">
+              <span
                 v-if="draftOrder.has_stock_warnings"
-                class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200"
+                class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800"
               >
                 <AlertTriangle class="h-3.5 w-3.5 text-amber-600" />
-                สต็อกไม่พอบางรายการ
+                สต็อกไม่พอ
               </span>
               <span
                 v-else
-                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700"
               >
                 <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
-                พร้อมส่งทุกรายการ
+                พร้อมส่ง
               </span>
             </div>
+          </div>
 
-            <!-- Customer Form -->
-            <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label class="block text-xs text-slate-500">ผู้ติดต่อ</label>
-                <input
-                  v-model="draftOrder.customer_name"
-                  type="text"
-                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-500">บริษัท / ร้านค้า</label>
-                <input
-                  v-model="draftOrder.customer_company"
-                  type="text"
-                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-500">เบอร์โทร</label>
-                <input
-                  v-model="draftOrder.customer_phone"
-                  type="text"
-                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div class="sm:col-span-2">
-                <label class="block text-xs text-slate-500">ที่อยู่จัดส่ง</label>
-                <input
-                  v-model="draftOrder.shipping_address"
-                  type="text"
-                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <div class="flex items-center justify-between">
-                  <label class="text-xs text-slate-500">เลขผู้เสียภาษี</label>
-                  <label class="flex cursor-pointer items-center gap-1 text-xs font-medium text-indigo-600">
-                    <input v-model="draftOrder.needs_tax_invoice" type="checkbox" class="rounded" />
-                    ใบกำกับภาษี
-                  </label>
-                </div>
-                <input
-                  v-model="draftOrder.tax_id"
-                  type="text"
-                  placeholder="13 หลัก"
-                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <!-- Responsive Order Line Items (No horizontal table overflow) -->
-            <div
-              v-if="!draftOrder.items || draftOrder.items.length === 0"
-              class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500"
-            >
-              ยังไม่มีรายการสินค้า
-            </div>
-
-            <div v-else class="mb-4 divide-y divide-slate-200 rounded-xl border border-slate-200">
-              <div
-                v-for="(item, idx) in draftOrder.items"
-                :key="idx"
-                :class="['p-3 sm:px-4', item.stock_status !== 'IN_STOCK' ? 'bg-amber-50/50' : 'bg-white']"
-              >
-                <!-- Row 1: SKU + Product Select + Delete -->
-                <div class="flex items-center gap-2">
-                  <span class="shrink-0 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
-                    {{ item.matched_product.sku }}
-                  </span>
-                  <select
-                    :value="item.matched_product.id"
-                    @change="changeItemProduct(item, Number(($event.target as HTMLSelectElement).value))"
-                    class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  >
-                    <option v-for="p in products" :key="p.id" :value="p.id">
-                      {{ p.name }} (฿{{ formatCurrency(p.unit_price) }})
-                    </option>
-                  </select>
+          <div v-if="draftOrder" class="flex flex-1 flex-col justify-between p-5">
+            <div class="space-y-5">
+              <!-- 1. Customer Summary Card (Read-only by default, toggle edit!) -->
+              <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span class="text-xs font-bold text-slate-900">{{ draftOrder.customer_name }}</span>
+                      <span v-if="draftOrder.customer_company" class="text-xs text-slate-600">
+                        • {{ draftOrder.customer_company }}
+                      </span>
+                      <span v-if="draftOrder.customer_phone" class="font-mono text-xs text-slate-500">
+                        ({{ draftOrder.customer_phone }})
+                      </span>
+                    </div>
+                    <p class="mt-1 text-xs text-slate-500">
+                      {{ draftOrder.shipping_address || 'ไม่ระบุที่อยู่จัดส่ง' }}
+                    </p>
+                    <div v-if="draftOrder.needs_tax_invoice || draftOrder.tax_id" class="mt-1 text-[11px] text-indigo-600 font-medium">
+                      ออกใบกำกับภาษี • เลขผู้เสียภาษี {{ draftOrder.tax_id || '-' }}
+                    </div>
+                  </div>
                   <button
-                    @click="removeDraftItem(idx)"
-                    class="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    title="ลบ"
+                    @click="isEditingCustomer = !isEditingCustomer"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
                   >
-                    <Trash2 class="h-4 w-4" />
+                    <Pencil class="h-3 w-3" />
+                    {{ isEditingCustomer ? 'เสร็จสิ้น' : 'แก้ไข' }}
                   </button>
                 </div>
 
-                <!-- Row 2: Stock Badge + Quantity + Total -->
-                <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span
-                    v-if="item.stock_status === 'IN_STOCK'"
-                    class="inline-flex items-center gap-1 text-emerald-700 font-medium"
-                  >
-                    <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
-                    สต็อก {{ item.available_stock }} {{ item.matched_product.unit }}
-                  </span>
-                  <span v-else class="inline-flex items-center gap-1 font-semibold text-amber-800">
-                    <AlertTriangle class="h-3.5 w-3.5 text-amber-600" />
-                    มีสต็อกแค่ {{ item.available_stock }} {{ item.matched_product.unit }}
-                  </span>
+                <!-- Collapsible Customer Edit Form -->
+                <div v-if="isEditingCustomer" class="mt-3 grid grid-cols-1 gap-2.5 border-t border-slate-200 pt-3 sm:grid-cols-2">
+                  <div>
+                    <label class="text-[11px] text-slate-500">ผู้ติดต่อ</label>
+                    <input
+                      v-model="draftOrder.customer_name"
+                      type="text"
+                      class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label class="text-[11px] text-slate-500">บริษัท / ร้านค้า</label>
+                    <input
+                      v-model="draftOrder.customer_company"
+                      type="text"
+                      class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label class="text-[11px] text-slate-500">เบอร์โทร</label>
+                    <input
+                      v-model="draftOrder.customer_phone"
+                      type="text"
+                      class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label class="text-[11px] text-slate-500">เลขผู้เสียภาษี</label>
+                    <input
+                      v-model="draftOrder.tax_id"
+                      type="text"
+                      class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-900"
+                    />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="text-[11px] text-slate-500">ที่อยู่จัดส่ง</label>
+                    <input
+                      v-model="draftOrder.shipping_address"
+                      type="text"
+                      class="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
 
-                  <div class="flex items-center gap-3">
-                    <div class="flex items-center gap-1.5">
-                      <span class="text-slate-500">จำนวน</span>
-                      <input
-                        v-model.number="item.requested_qty"
-                        @input="recalculateDraftTotals"
-                        type="number"
-                        min="1"
-                        class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right font-mono text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
-                      />
-                      <span class="text-slate-500">{{ item.matched_product.unit }}</span>
+              <!-- 2. Clean Receipt Line Items (No cluttered dropdowns!) -->
+              <div>
+                <div class="mb-2 flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-700">
+                    รายการสินค้า ({{ draftOrder.items.length }})
+                  </span>
+                  <button
+                    @click="showAddItemPicker = !showAddItemPicker"
+                    class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                  >
+                    <Plus class="h-3.5 w-3.5" />
+                    เพิ่มสินค้า
+                  </button>
+                </div>
+
+                <!-- Collapsible Add Product Picker -->
+                <div
+                  v-if="showAddItemPicker"
+                  class="mb-3 flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5"
+                >
+                  <select
+                    v-model="manualProductId"
+                    class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                  >
+                    <option v-for="p in products" :key="p.id" :value="p.id">
+                      {{ p.name }} — ฿{{ formatCurrency(p.unit_price) }} (มี {{ p.stock }})
+                    </option>
+                  </select>
+                  <input
+                    v-model.number="manualQty"
+                    type="number"
+                    min="1"
+                    class="w-14 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center font-mono text-xs font-semibold"
+                  />
+                  <button
+                    @click="addManualDraftItem"
+                    class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    เพิ่ม
+                  </button>
+                </div>
+
+                <div
+                  v-if="draftOrder.items.length === 0"
+                  class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400"
+                >
+                  ยังไม่มีรายการสินค้า
+                </div>
+
+                <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  <div
+                    v-for="(item, idx) in draftOrder.items"
+                    :key="idx"
+                    :class="['p-3', item.stock_status !== 'IN_STOCK' ? 'bg-amber-50/50' : 'bg-white']"
+                  >
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-semibold text-slate-900 leading-snug">
+                          {{ item.matched_product.name }}
+                        </div>
+                        <div class="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                          <span class="font-mono text-slate-400">{{ item.matched_product.sku }}</span>
+                          <span>•</span>
+                          <span>฿{{ formatCurrency(item.matched_product.unit_price) }} / {{ item.matched_product.unit }}</span>
+                          <span>•</span>
+                          <span
+                            :class="
+                              item.stock_status === 'IN_STOCK'
+                                ? 'text-emerald-600 font-medium'
+                                : 'text-amber-700 font-semibold'
+                            "
+                          >
+                            คงเหลือ {{ item.available_stock }} {{ item.matched_product.unit }}
+                          </span>
+                        </div>
+                      </div>
+
+                      <!-- Stepper + Line Total + Delete -->
+                      <div class="flex shrink-0 items-center gap-2.5">
+                        <div class="flex items-center rounded-lg border border-slate-200 bg-white">
+                          <button
+                            @click="stepItemQty(item, -1)"
+                            class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+                          >
+                            <Minus class="h-3 w-3" />
+                          </button>
+                          <span class="min-w-[28px] text-center font-mono text-xs font-bold text-slate-900">
+                            {{ item.requested_qty }}
+                          </span>
+                          <button
+                            @click="stepItemQty(item, 1)"
+                            class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+                          >
+                            <Plus class="h-3 w-3" />
+                          </button>
+                        </div>
+
+                        <div class="w-20 text-right font-mono text-xs font-bold text-slate-900">
+                          ฿{{ formatCurrency(item.line_total) }}
+                        </div>
+
+                        <button
+                          @click="removeDraftItem(idx)"
+                          class="text-slate-300 hover:text-rose-500"
+                          title="ลบรายการ"
+                        >
+                          <Trash2 class="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div class="min-w-[88px] text-right font-mono text-sm font-bold text-slate-900">
-                      ฿{{ formatCurrency(item.line_total) }}
+                    <!-- Out of stock resolution bar -->
+                    <div
+                      v-if="item.stock_status !== 'IN_STOCK'"
+                      class="mt-2 flex flex-wrap items-center gap-2 border-t border-amber-200/60 pt-2 text-[11px]"
+                    >
+                      <button
+                        v-if="item.available_stock > 0"
+                        @click="adjustQtyToAvailable(item)"
+                        class="rounded-md border border-amber-300 bg-white px-2 py-1 font-medium text-amber-900 hover:bg-amber-100"
+                      >
+                        ปรับจำนวนเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
+                      </button>
+                      <button
+                        v-if="item.substitute_product"
+                        @click="swapWithSubstitute(item)"
+                        class="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
+                      >
+                        <ArrowRightLeft class="h-3 w-3" />
+                        สลับเป็นรุ่นทดแทน ({{ item.substitute_product.name }})
+                      </button>
                     </div>
                   </div>
                 </div>
-
-                <!-- Row 3: Quick Fix Buttons when Out of Stock -->
-                <div
-                  v-if="item.stock_status !== 'IN_STOCK'"
-                  class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-2 text-xs"
-                >
-                  <button
-                    v-if="item.available_stock > 0"
-                    @click="adjustQtyToAvailable(item)"
-                    class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
-                  >
-                    ปรับเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
-                  </button>
-                  <button
-                    v-if="item.substitute_product"
-                    @click="swapWithSubstitute(item)"
-                    class="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
-                  >
-                    <ArrowRightLeft class="h-3 w-3" />
-                    สลับเป็นรุ่นทดแทน ({{ item.substitute_product.name }})
-                  </button>
-                </div>
               </div>
             </div>
 
-            <!-- Add Item Bar (Responsive) -->
-            <div class="mb-4 flex flex-col gap-2 rounded-xl bg-slate-50 p-2.5 sm:flex-row sm:items-center">
-              <select
-                v-model="manualProductId"
-                class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-              >
-                <option v-for="p in products" :key="p.id" :value="p.id">
-                  [{{ p.sku }}] {{ p.name }} — ฿{{ formatCurrency(p.unit_price) }} (มี {{ p.stock }})
-                </option>
-              </select>
-              <div class="flex items-center gap-2">
-                <input
-                  v-model.number="manualQty"
-                  type="number"
-                  min="1"
-                  class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-mono text-xs font-semibold text-slate-900"
-                />
-                <button
-                  @click="addManualDraftItem"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  <Plus class="h-3.5 w-3.5" />
-                  เพิ่มสินค้า
-                </button>
-              </div>
-            </div>
-
-            <!-- Summary Footer -->
-            <div class="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-12">
-              <div class="sm:col-span-6">
-                <label class="block text-xs text-slate-500">หมายเหตุ</label>
-                <input
-                  v-model="draftOrder.notes"
-                  type="text"
-                  placeholder="ระบุหมายเหตุจัดส่ง (ถ้ามี)"
-                  class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div class="space-y-1 text-xs sm:col-span-6">
+            <!-- 3. Bottom Totals & Primary Actions -->
+            <div class="mt-6 border-t border-slate-100 pt-4">
+              <div class="space-y-1 text-xs">
                 <div class="flex justify-between text-slate-500">
                   <span>ยอดก่อนภาษี</span>
                   <span class="font-mono text-slate-800">฿{{ formatCurrency(draftOrder.sub_total) }}</span>
                 </div>
                 <div class="flex justify-between text-slate-500">
-                  <span>VAT 7%</span>
+                  <span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
                   <span class="font-mono text-slate-800">฿{{ formatCurrency(draftOrder.vat_amount) }}</span>
                 </div>
-                <div class="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
+                <div class="flex justify-between pt-1.5 text-sm font-bold text-slate-900">
                   <span>ยอดสุทธิ</span>
-                  <span class="font-mono text-base text-indigo-600">฿{{ formatCurrency(draftOrder.grand_total) }}</span>
+                  <span class="font-mono text-lg text-indigo-600">฿{{ formatCurrency(draftOrder.grand_total) }}</span>
                 </div>
               </div>
-            </div>
 
-            <div v-if="confirmError" class="mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">
-              {{ confirmError }}
-            </div>
+              <div v-if="confirmError" class="mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-700">
+                {{ confirmError }}
+              </div>
 
-            <!-- Action Buttons -->
-            <div class="mt-4 flex flex-col gap-2 sm:flex-row">
-              <button
-                @click="handleCopyDraftForLine"
-                :disabled="!draftOrder.items || draftOrder.items.length === 0"
-                class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Copy class="h-3.5 w-3.5 text-slate-500" />
-                {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกส่ง LINE' }}
-              </button>
+              <div class="mt-4 flex gap-2">
+                <button
+                  @click="handleCopyDraftForLine"
+                  :disabled="draftOrder.items.length === 0"
+                  class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Copy class="h-3.5 w-3.5 text-slate-500" />
+                  {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกส่ง LINE' }}
+                </button>
 
-              <button
-                @click="handleConfirmOrder"
-                :disabled="isConfirming || draftOrder.has_stock_warnings || !draftOrder.items || draftOrder.items.length === 0"
-                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-              >
-                <CheckCircle2 class="h-4 w-4" />
-                {{
-                  draftOrder.has_stock_warnings
-                    ? 'กรุณาปรับสต็อกก่อนยืนยัน'
-                    : isConfirming
-                      ? 'กำลังบันทึก...'
-                      : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
-                }}
-              </button>
+                <button
+                  @click="handleConfirmOrder"
+                  :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
+                  class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                >
+                  <CheckCircle2 class="h-4 w-4" />
+                  {{
+                    draftOrder.has_stock_warnings
+                      ? 'กรุณาปรับสต็อกก่อนยืนยัน'
+                      : isConfirming
+                        ? 'กำลังบันทึก...'
+                        : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
+                  }}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
       <!-- ==================== TAB 2: INVENTORY ==================== -->
