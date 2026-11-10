@@ -73,6 +73,18 @@ const copiedDraftLine = ref(false)
 
 const manualProductId = ref<number>(0)
 const manualQty = ref<number>(1)
+const pickerSearch = ref('')
+
+const pickerFilteredProducts = computed(() => {
+  const q = pickerSearch.value.trim().toLowerCase()
+  if (!q) return products.value
+  return products.value.filter(
+    (p) =>
+      p.name.toLowerCase().includes(q) ||
+      p.sku.toLowerCase().includes(q) ||
+      p.aliases.toLowerCase().includes(q)
+  )
+})
 
 const showQuickCreateProduct = ref(false)
 const newProdName = ref('')
@@ -313,23 +325,27 @@ function removeDraftItem(index: number) {
   recalculateDraftTotals()
 }
 
-function addManualDraftItem() {
+function selectProductFromPicker(prod: Product) {
   if (!draftOrder.value) return
-  const found = products.value.find((p) => p.id === Number(manualProductId.value))
-  if (!found) return
-
-  const qty = Math.max(1, Number(manualQty.value) || 1)
-  draftOrder.value.items.push({
-    original_text: found.name,
-    requested_qty: qty,
-    matched_product: found,
-    match_confidence: 1.0,
-    match_reason: 'Manual',
-    stock_status: found.stock >= qty ? 'IN_STOCK' : 'INSUFFICIENT_STOCK',
-    available_stock: found.stock,
-    line_total: found.unit_price * qty,
-  })
-  manualQty.value = 1
+  const existing = draftOrder.value.items.find((i) => i.matched_product.id === prod.id)
+  if (existing) {
+    existing.requested_qty += 1
+  } else {
+    draftOrder.value.items.push({
+      original_text: prod.name,
+      requested_qty: 1,
+      matched_product: prod,
+      match_confidence: 1.0,
+      match_reason: 'Manual',
+      stock_status: prod.stock >= 1 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+      available_stock: prod.stock,
+      line_total: prod.unit_price,
+    })
+  }
+  if (draftOrder.value.unmatched_items && draftOrder.value.unmatched_items.length > 0) {
+    draftOrder.value.unmatched_items.shift()
+  }
+  pickerSearch.value = ''
   showAddItemPicker.value = false
   recalculateDraftTotals()
 }
@@ -804,31 +820,54 @@ onMounted(async () => {
                   </button>
                 </div>
 
-                <!-- Collapsible Add Product Picker -->
+                <!-- Custom Searchable Product Picker Card (Replaces ugly native <select>) -->
                 <div
                   v-if="showAddItemPicker"
-                  class="mb-3 flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5"
+                  class="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
                 >
-                  <select
-                    v-model="manualProductId"
-                    class="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                  >
-                    <option v-for="p in products" :key="p.id" :value="p.id">
-                      {{ p.name }} — ฿{{ formatCurrency(p.unit_price) }} (มี {{ p.stock }})
-                    </option>
-                  </select>
-                  <input
-                    v-model.number="manualQty"
-                    type="number"
-                    min="1"
-                    class="w-14 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center font-mono text-xs font-semibold"
-                  />
-                  <button
-                    @click="addManualDraftItem"
-                    class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    เพิ่ม
-                  </button>
+                  <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+                    <Search class="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <input
+                      v-model="pickerSearch"
+                      type="text"
+                      placeholder="ค้นหาชื่อสินค้า หรือรหัส SKU..."
+                      class="w-full bg-transparent text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+                    />
+                    <button
+                      @click="showAddItemPicker = false"
+                      class="rounded p-0.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600"
+                    >
+                      <X class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div class="max-h-56 divide-y divide-slate-100 overflow-y-auto">
+                    <button
+                      v-for="p in pickerFilteredProducts"
+                      :key="p.id"
+                      @click="selectProductFromPicker(p)"
+                      class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition hover:bg-indigo-50/60"
+                    >
+                      <div class="min-w-0 flex-1">
+                        <div class="truncate text-xs font-semibold text-slate-900">{{ p.name }}</div>
+                        <div class="mt-0.5 flex items-center gap-2 text-[11px]">
+                          <span class="font-mono text-slate-400">{{ p.sku }}</span>
+                          <span>•</span>
+                          <span :class="p.stock > 0 ? 'text-emerald-600 font-medium' : 'text-rose-500 font-medium'">
+                            {{ p.stock > 0 ? `คงเหลือ ${p.stock} ${p.unit}` : 'สินค้าหมด' }}
+                          </span>
+                        </div>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-2">
+                        <span class="font-mono text-xs font-bold text-slate-800">
+                          ฿{{ formatCurrency(p.unit_price) }}
+                        </span>
+                        <span class="rounded-md bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-600">
+                          + เลือก
+                        </span>
+                      </div>
+                    </button>
+                  </div>
                 </div>
 
                 <div
