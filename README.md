@@ -24,6 +24,8 @@
 
 **OrderPulse AI** ถูกออกแบบมาเพื่อเป็น **Intelligent Middleware ระหว่างระบบแชทและคลังสินค้า (Chat-to-ERP Workbench)**:
 
+- 📩 **LINE Messaging API Webhook & Incoming Inbox Queue (`POST /api/v1/webhooks/line`)**:
+  - รับข้อความสั่งซื้อจากลูกค้าผ่าน Webhook ของ LINE OA เข้าสู่คิวรอตรวจสอบ (`PENDING`) โดยยังไม่ตัดสต็อกทันที (Human-in-the-Loop) พร้อมปุ่มจำลองส่งข้อความเข้า Webhook บนหน้าเว็บ
 - 🧠 **Hybrid AI Chat-to-Order Extraction (`Gemini 2.5 Flash` + Deterministic Thai NLP Engine)**:
   - สกัดชื่อผู้ติดต่อ ชื่อร้าน/บริษัท เบอร์โทร ที่อยู่จัดส่ง เลขผู้เสียภาษี 13 หลัก และรายการสินค้าพร้อมจำนวนจากข้อความแชทภาษาไทย
   - รองรับทั้งโหมดเชื่อมต่อ **Google Gemini 2.5 Flash API** และโหมด **Deterministic Thai B2B Lexicon & Fuzzy Token Matcher** ที่ทำงานได้ทันทีแบบ Zero-Config (ความเร็วเฉลี่ย `< 5 ms`)
@@ -57,7 +59,7 @@ flowchart LR
     end
 
     subgraph Storage["Persistence Layer (PostgreSQL 16 / GORM)"]
-        DB[("PostgreSQL (order_pulse)\nProducts, Orders,\nOrderItems, StockMovements")]
+        DB[("PostgreSQL (order_pulse)\nProducts, Orders, OrderItems,\nStockMovements, ChatMessages")]
     end
 
     UI_Chat -->|"POST /orders/parse"| Router
@@ -147,6 +149,8 @@ go test -v -race ./...
 | `GET` | `/api/v1/products` | ดึงรายการสินค้าทั้งหมด (รองรับ `?search=` และ `?category=`) |
 | `PATCH` | `/api/v1/products/:id/stock` | เติมสต็อกสินค้าพร้อมบันทึก Audit Log (`StockMovement`) |
 | `POST` | `/api/v1/products/reset-demo` | รีเซ็ตข้อมูลสต็อกและออเดอร์กลับเป็นค่าเริ่มต้นสำหรับ Demo |
+| `GET` | `/api/v1/inbox` | ดึงรายการข้อความแชทที่เข้ามาในคิว Webhook Inbox (`PENDING` / `PROCESSED`) |
+| `POST` | `/api/v1/webhooks/line` | รับข้อความแชทจาก LINE Messaging API Webhook (หรือจำลองส่งแชทเข้า Inbox) |
 | `POST` | `/api/v1/orders/parse` | สกัดข้อความแชทเป็นโครงสร้างใบสั่งซื้อร่าง พร้อมเช็คสต็อกและแนะนำสินค้าทดแทน |
 | `POST` | `/api/v1/orders/confirm` | ยืนยันใบสั่งซื้อและตัดสต็อกด้วย `SELECT ... FOR UPDATE` (รองรับ Header `Idempotency-Key`) |
 | `POST` | `/api/v1/orders/:id/cancel` | ยกเลิกใบสั่งซื้อและคืนสต็อกสินค้ากลับเข้าคลังแบบ Atomic Transaction |

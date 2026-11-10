@@ -96,6 +96,33 @@ Accept: application/json
 
 ---
 
-### 9. Reset Demo Data to Clean Baseline
+### 9. List Incoming Webhook Chat Inbox Messages (PENDING / PROCESSED)
+GET {{apiV1}}/inbox
+Accept: application/json
+
+---
+
+### 10. Simulate Official LINE Messaging API Webhook Event
+POST {{apiV1}}/webhooks/line
+Content-Type: application/json
+
+{
+  "events": [
+    {
+      "type": "message",
+      "message": {
+        "type": "text",
+        "text": "คุณวรพล บริษัท สยามเทค จำกัด โทร 082-333-4444 สั่ง สายแลน cat6 10 เมตร 4 เส้น ขอใบกำกับภาษี เลขผู้เสียภาษี 0105562223334"
+      },
+      "source": {
+        "userId": "U9876543210abcdef"
+      }
+    }
+  ]
+}
+
+---
+
+### 11. Reset Demo Data to Clean Baseline
 POST {{apiV1}}/products/reset-demo
 Content-Type: application/json
