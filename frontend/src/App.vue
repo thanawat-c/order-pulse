@@ -1015,6 +1015,12 @@ onMounted(async () => {
                         ปรับจำนวนเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
                       </button>
                       <button
+                        @click="handleQuickRestock(item.matched_product, 10)"
+                        class="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        + เติมสต็อก 10 {{ item.matched_product.unit }}
+                      </button>
+                      <button
                         v-if="item.substitute_product"
                         @click="swapWithSubstitute(item)"
                         class="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
@@ -1099,12 +1105,70 @@ onMounted(async () => {
               </div>
 
               <button
+                @click="showQuickCreateProduct = !showQuickCreateProduct"
+                class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus class="h-3.5 w-3.5" />
+                เพิ่มสินค้าใหม่
+              </button>
+
+              <button
                 @click="exportProductsToCsv(filteredProducts)"
                 class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <Download class="h-3.5 w-3.5" />
                 CSV
               </button>
+            </div>
+          </div>
+
+          <!-- New Product Form inside Inventory Tab -->
+          <div
+            v-if="showQuickCreateProduct"
+            class="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5"
+          >
+            <div class="mb-2.5 flex items-center justify-between text-xs font-bold text-slate-800">
+              <span>เพิ่มสินค้าใหม่เข้าคลัง</span>
+              <button @click="showQuickCreateProduct = false" class="text-slate-400 hover:text-slate-600">
+                <X class="h-4 w-4" />
+              </button>
+            </div>
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-5">
+              <input
+                v-model="newProdName"
+                type="text"
+                placeholder="ชื่อสินค้า (เช่น แผ่นรองเมาส์)"
+                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 sm:col-span-2"
+              />
+              <input
+                v-model="newProdAliases"
+                type="text"
+                placeholder="คำเรียกในแชท (เช่น รองเม้า,แผ่นรอง)"
+                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+              />
+              <input
+                v-model.number="newProdPrice"
+                type="number"
+                min="1"
+                placeholder="ราคา (฿)"
+                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900"
+              />
+              <div class="flex gap-2">
+                <input
+                  v-model.number="newProdStock"
+                  type="number"
+                  min="0"
+                  placeholder="สต็อก"
+                  class="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+                />
+                <button
+                  @click="handleCreateProduct"
+                  :disabled="isCreatingProd || !newProdName.trim()"
+                  class="flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  บันทึก
+                </button>
+              </div>
             </div>
           </div>
 
