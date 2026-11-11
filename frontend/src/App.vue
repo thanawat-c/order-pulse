@@ -677,23 +677,24 @@ onMounted(async () => {
           </div>
 
           <!-- Bottom Quick Paste / Edit Chat Bar -->
-          <div class="border-t border-slate-200 bg-white p-3">
-            <div class="flex items-end gap-2">
-              <textarea
-                v-model="rawChatInput"
-                rows="2"
-                placeholder="วางข้อความแชทหรือแก้ไขข้อความที่นี่..."
-                class="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
-              ></textarea>
+          <div class="border-t border-slate-200 bg-white p-3.5">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600">แก้ไข / วางข้อความแชทสั่งซื้อ</span>
               <button
                 @click="handleParseChat"
                 :disabled="isParsing"
-                class="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 <Sparkles class="h-3.5 w-3.5" />
-                วิเคราะห์
+                {{ isParsing ? 'กำลังวิเคราะห์...' : 'วิเคราะห์ข้อความ' }}
               </button>
             </div>
+            <textarea
+              v-model="rawChatInput"
+              rows="5"
+              placeholder="วางข้อความแชทหรือแก้ไขข้อความที่นี่..."
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+            ></textarea>
           </div>
         </section>
 
