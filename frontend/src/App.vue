@@ -59,6 +59,8 @@ const selectedCategory = ref('ALL')
 const restockingId = ref<number | null>(null)
 
 const rawChatInput = ref('')
+const followUpText = ref('')
+const isEditingRawChat = ref(false)
 const sourceChannel = ref('LINE OA')
 const isParsing = ref(false)
 const isConfirming = ref(false)
@@ -218,10 +220,21 @@ function selectInboxMessage(msg: ChatMessage) {
   rawChatInput.value = msg.raw_text
   sourceChannel.value = msg.channel
   isEditingCustomer.value = false
+  isEditingRawChat.value = false
   showAddItemPicker.value = false
   parseError.value = ''
   confirmError.value = ''
   handleParseChat()
+}
+
+async function handleSendFollowUp() {
+  const added = followUpText.value.trim()
+  if (!added) return
+  rawChatInput.value = rawChatInput.value.trim()
+    ? `${rawChatInput.value.trim()}\n- ${added}`
+    : added
+  followUpText.value = ''
+  await handleParseChat()
 }
 
 async function handleSendNewChat() {
@@ -647,7 +660,13 @@ onMounted(async () => {
                 {{ sourceChannel }}
               </span>
             </div>
-            <span v-if="isParsing" class="text-[11px] text-indigo-600 font-medium">กำลังวิเคราะห์...</span>
+            <button
+              @click="isEditingRawChat = !isEditingRawChat"
+              class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+            >
+              <Pencil class="h-3 w-3" />
+              {{ isEditingRawChat ? 'เสร็จสิ้น' : 'แก้ไขข้อความ' }}
+            </button>
           </div>
 
           <!-- Chat Bubble Area -->
@@ -658,8 +677,22 @@ onMounted(async () => {
               >
                 {{ getInitial(activeInboxMessage?.sender_name || 'ลูกค้า') }}
               </div>
-              <div class="max-w-[90%] rounded-2xl rounded-tl-xs border border-slate-200 bg-white p-3.5 shadow-2xs">
-                <p class="whitespace-pre-line text-xs leading-relaxed text-slate-800">{{ rawChatInput }}</p>
+              <div class="min-w-0 flex-1 rounded-2xl rounded-tl-xs border border-slate-200 bg-white p-3.5 shadow-2xs">
+                <div v-if="isEditingRawChat" class="space-y-2">
+                  <textarea
+                    v-model="rawChatInput"
+                    rows="7"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  ></textarea>
+                  <button
+                    @click="isEditingRawChat = false; handleParseChat()"
+                    class="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Sparkles class="h-3 w-3" />
+                    อัปเดตใบสั่งซื้อ
+                  </button>
+                </div>
+                <p v-else class="whitespace-pre-line text-xs leading-relaxed text-slate-800">{{ rawChatInput }}</p>
               </div>
             </div>
 
@@ -676,26 +709,25 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- Bottom Quick Paste / Edit Chat Bar -->
-          <div class="border-t border-slate-200 bg-white p-3.5">
-            <div class="mb-2 flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-600">แก้ไข / วางข้อความแชทสั่งซื้อ</span>
+          <!-- Bottom Chat Input Bar (Clean 1-line chat bar to add message to stream) -->
+          <form @submit.prevent="handleSendFollowUp" class="border-t border-slate-200 bg-white p-3">
+            <div class="flex items-center gap-2">
+              <input
+                v-model="followUpText"
+                type="text"
+                placeholder="พิมพ์สั่งของเพิ่มในแชทนี้ (เช่น เอาปลั๊กพ่วง 2 อัน)..."
+                class="h-9 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
               <button
-                @click="handleParseChat"
-                :disabled="isParsing"
-                class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                type="submit"
+                :disabled="isParsing || !followUpText.trim()"
+                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
               >
-                <Sparkles class="h-3.5 w-3.5" />
-                {{ isParsing ? 'กำลังวิเคราะห์...' : 'วิเคราะห์ข้อความ' }}
+                <Send class="h-3.5 w-3.5" />
+                ส่ง
               </button>
             </div>
-            <textarea
-              v-model="rawChatInput"
-              rows="5"
-              placeholder="วางข้อความแชทหรือแก้ไขข้อความที่นี่..."
-              class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            ></textarea>
-          </div>
+          </form>
         </section>
 
         <!-- PANE 3 (Right 5 cols): Clean Order Sheet (Shopify / Page365 Receipt Style) -->
