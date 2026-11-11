@@ -40,7 +40,8 @@ import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
 import LoginView from './components/LoginView.vue'
 
 const currentUser = ref<AuthUser | null>(getStoredToken() ? getStoredUser() : null)
-const activeTab = ref<'workbench' | 'inventory' | 'orders'>('workbench')
+const activeTab = ref<'workbench' | 'inventory' | 'movements' | 'orders'>('workbench')
+const showSimulator = ref(false)
 
 const stats = ref<DashboardStats | null>(null)
 const products = ref<Product[]>([])
@@ -519,6 +520,18 @@ onMounted(async () => {
               >
                 {{ stats.low_stock_count + stats.out_of_stock_count }}
               </span>
+            </button>
+            <button
+              @click="activeTab = 'movements'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                activeTab === 'movements'
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+              ]"
+            >
+              <ArrowRightLeft class="h-3.5 w-3.5" />
+              <span>ประวัติสต็อก</span>
             </button>
             <button
               @click="activeTab = 'orders'"
@@ -1149,10 +1162,8 @@ onMounted(async () => {
         </section>
       </div>
 
-      <!-- ==================== TAB 2: INVENTORY ==================== -->
-      <div v-if="activeTab === 'inventory'" class="space-y-5">
-        <ConcurrencySimulator :products="products" @refresh="loadAllData" />
-
+      <!-- ==================== TAB 2: INVENTORY (PRODUCTS ONLY) ==================== -->
+      <div v-if="activeTab === 'inventory'">
         <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 class="text-sm font-bold text-slate-900">รายการสินค้าในคลัง</h2>
@@ -1294,13 +1305,31 @@ onMounted(async () => {
             </table>
           </div>
         </div>
+      </div>
 
-        <!-- Compact Stock Ledger -->
+      <!-- ==================== TAB 3: STOCK MOVEMENTS LEDGER ==================== -->
+      <div v-if="activeTab === 'movements'" class="space-y-4">
         <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-          <h3 class="mb-3 text-sm font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก</h3>
+          <div class="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก</h2>
+              <p class="text-xs text-slate-500">รายการตัดสต็อกจากการยืนยันบิล, เติมสต็อก, และคืนสต็อกเมื่อยกเลิกบิล</p>
+            </div>
+            <button
+              @click="showSimulator = !showSimulator"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {{ showSimulator ? 'ซ่อนตัวจำลอง' : 'ทดสอบ Concurrency' }}
+            </button>
+          </div>
+
+          <div v-if="showSimulator" class="mb-4">
+            <ConcurrencySimulator :products="products" @refresh="loadAllData" />
+          </div>
+
           <div
             v-if="!stats?.recent_movements || stats.recent_movements.length === 0"
-            class="rounded-lg bg-slate-50 p-4 text-center text-xs text-slate-400"
+            class="rounded-lg bg-slate-50 p-6 text-center text-xs text-slate-400"
           >
             ยังไม่มีรายการเคลื่อนไหว
           </div>
