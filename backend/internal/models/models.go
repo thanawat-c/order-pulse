@@ -80,3 +80,13 @@ type ChatMessage struct {
 	OrderNumber string    `gorm:"size:40" json:"order_number"`
 	CreatedAt   time.Time `json:"created_at"`
 }
+
+// User represents an authenticated back-office staff/admin account.
+type User struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	Email        string    `gorm:"uniqueIndex;size:120;not null" json:"email"`
+	PasswordHash string    `gorm:"size:255;not null" json:"-"`
+	FullName     string    `gorm:"size:150;not null" json:"full_name"`
+	Role         string    `gorm:"size:30;default:'ADMIN'" json:"role"`
+	CreatedAt    time.Time `json:"created_at"`
+}

@@ -41,16 +41,44 @@ func setupTestRouter(t *testing.T) *gin.Engine {
 	return routes.SetupRouter(apiHandler)
 }
 
+func loginAndGetToken(t *testing.T, router *gin.Engine) string {
+	t.Helper()
+	loginPayload := map[string]string{
+		"email":    "admin@orderpulse.co.th",
+		"password": "OrderPulse@2026",
+	}
+	bodyBytes, _ := json.Marshal(loginPayload)
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/api/v1/auth/login", bytes.NewReader(bodyBytes))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from /api/v1/auth/login, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.Token == "" {
+		t.Fatalf("failed to extract JWT token from login response: %v", err)
+	}
+	return resp.Token
+}
+
 func TestHealthAndStatsEndpoints(t *testing.T) {
 	router := setupTestRouter(t)
 
-	// 1. GET /health
+	// 1. GET /health (Public) + Verify Security Headers
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("GET", "/health", nil)
 	router.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK on /health, got %d", w.Code)
+	}
+	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("expected X-Content-Type-Options=nosniff security header")
 	}
 
 	var healthResp map[string]interface{}
@@ -59,9 +87,28 @@ func TestHealthAndStatsEndpoints(t *testing.T) {
 		t.Errorf("expected database=connected, got %v", healthResp["database"])
 	}
 
-	// 2. GET /api/v1/stats
+	// 2. GET /api/v1/stats without token -> 401 Unauthorized
+	wUnauth := httptest.NewRecorder()
+	reqUnauth, _ := http.NewRequest("GET", "/api/v1/stats", nil)
+	router.ServeHTTP(wUnauth, reqUnauth)
+	if wUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized on /api/v1/stats without token, got %d", wUnauth.Code)
+	}
+
+	// 3. POST /api/v1/auth/login with wrong password -> 401 Unauthorized
+	wBadLogin := httptest.NewRecorder()
+	reqBadLogin, _ := http.NewRequest("POST", "/api/v1/auth/login", bytes.NewReader([]byte(`{"email":"admin@orderpulse.co.th","password":"wrong"}`)))
+	reqBadLogin.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wBadLogin, reqBadLogin)
+	if wBadLogin.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized on wrong password, got %d", wBadLogin.Code)
+	}
+
+	// 4. GET /api/v1/stats with valid JWT token -> 200 OK
+	token := loginAndGetToken(t, router)
 	w2 := httptest.NewRecorder()
 	req2, _ := http.NewRequest("GET", "/api/v1/stats", nil)
+	req2.Header.Set("Authorization", "Bearer "+token)
 	router.ServeHTTP(w2, req2)
 
 	if w2.Code != http.StatusOK {
@@ -71,6 +118,7 @@ func TestHealthAndStatsEndpoints(t *testing.T) {
 
 func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 	router := setupTestRouter(t)
+	token := loginAndGetToken(t, router)
 
 	// 1. POST /api/v1/orders/parse
 	parseBody := map[string]string{
@@ -80,6 +128,7 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 	wParse := httptest.NewRecorder()
 	reqParse, _ := http.NewRequest("POST", "/api/v1/orders/parse", bytes.NewReader(rawBytes))
 	reqParse.Header.Set("Content-Type", "application/json")
+	reqParse.Header.Set("Authorization", "Bearer "+token)
 	router.ServeHTTP(wParse, reqParse)
 
 	if wParse.Code != http.StatusOK {
@@ -115,6 +164,7 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 	wConfirm1 := httptest.NewRecorder()
 	reqConfirm1, _ := http.NewRequest("POST", "/api/v1/orders/confirm", bytes.NewReader(confirmBytes))
 	reqConfirm1.Header.Set("Content-Type", "application/json")
+	reqConfirm1.Header.Set("Authorization", "Bearer "+token)
 	reqConfirm1.Header.Set("Idempotency-Key", "http-test-idem-001")
 	router.ServeHTTP(wConfirm1, reqConfirm1)
 
@@ -126,6 +176,7 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 	wConfirm2 := httptest.NewRecorder()
 	reqConfirm2, _ := http.NewRequest("POST", "/api/v1/orders/confirm", bytes.NewReader(confirmBytes))
 	reqConfirm2.Header.Set("Content-Type", "application/json")
+	reqConfirm2.Header.Set("Authorization", "Bearer "+token)
 	reqConfirm2.Header.Set("Idempotency-Key", "http-test-idem-001")
 	router.ServeHTTP(wConfirm2, reqConfirm2)
 
@@ -150,6 +201,7 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 	wCancel1 := httptest.NewRecorder()
 	reqCancel1, _ := http.NewRequest("POST", cancelURL, bytes.NewReader([]byte(`{"reason":"Test HTTP cancel"}`)))
 	reqCancel1.Header.Set("Content-Type", "application/json")
+	reqCancel1.Header.Set("Authorization", "Bearer "+token)
 	router.ServeHTTP(wCancel1, reqCancel1)
 
 	if wCancel1.Code != http.StatusOK {
@@ -160,6 +212,7 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 	wCancel2 := httptest.NewRecorder()
 	reqCancel2, _ := http.NewRequest("POST", cancelURL, bytes.NewReader([]byte(`{}`)))
 	reqCancel2.Header.Set("Content-Type", "application/json")
+	reqCancel2.Header.Set("Authorization", "Bearer "+token)
 	router.ServeHTTP(wCancel2, reqCancel2)
 
 	if wCancel2.Code != http.StatusConflict {
@@ -169,8 +222,9 @@ func TestParseConfirmAndCancelHTTPFlow(t *testing.T) {
 
 func TestLineWebhookAndInboxFlow(t *testing.T) {
 	router := setupTestRouter(t)
+	token := loginAndGetToken(t, router)
 
-	// 1. Simulate Official LINE Messaging API Webhook event
+	// 1. Simulate Official LINE Messaging API Webhook event (Public webhook endpoint)
 	linePayload := `{
 		"events": [
 			{
@@ -197,6 +251,7 @@ func TestLineWebhookAndInboxFlow(t *testing.T) {
 	// 2. GET /api/v1/inbox -> Verify new message is in inbox queue with PENDING status
 	wInbox := httptest.NewRecorder()
 	reqInbox, _ := http.NewRequest("GET", "/api/v1/inbox", nil)
+	reqInbox.Header.Set("Authorization", "Bearer "+token)
 	router.ServeHTTP(wInbox, reqInbox)
 
 	if wInbox.Code != http.StatusOK {

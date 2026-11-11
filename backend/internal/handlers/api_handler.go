@@ -318,3 +318,46 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, gin.H{"status": "ok", "message": msg})
 }
+
+type loginRequest struct {
+	Email    string `json:"email" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
+func (h *APIHandler) Login(c *gin.Context) {
+	var req loginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณากรอกอีเมลและรหัสผ่านให้ครบถ้วน"})
+		return
+	}
+
+	user, token, exp, err := h.orderService.AuthenticateUser(req.Email, req.Password)
+	if err != nil {
+		if errors.Is(err, services.ErrInvalidCredentials) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error(), "code": "INVALID_CREDENTIALS"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "เกิดข้อผิดพลาดในการเข้าสู่ระบบ"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"token":      token,
+		"expires_at": exp,
+		"user":       user,
+	})
+}
+
+func (h *APIHandler) GetCurrentUser(c *gin.Context) {
+	uidVal, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	user, err := h.orderService.GetUserByID(uidVal.(uint))
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "ไม่พบข้อมูลผู้ใช้งาน"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"user": user})
+}

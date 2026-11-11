@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/glebarez/sqlite"
 	"github.com/thanawat-c/order-pulse/backend/internal/models"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -82,6 +84,7 @@ func ConnectDatabase() (*gorm.DB, error) {
 		&models.OrderItem{},
 		&models.StockMovement{},
 		&models.ChatMessage{},
+		&models.User{},
 	); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
@@ -292,6 +295,37 @@ func SeedInitialData(db *gorm.DB, forceReset bool) error {
 				tx.Exec("DELETE FROM stock_movements")
 				tx.Exec("DELETE FROM products")
 				tx.Exec("DELETE FROM sqlite_sequence")
+			}
+		}
+
+		var userCount int64
+		if err := tx.Model(&models.User{}).Count(&userCount).Error; err != nil {
+			return err
+		}
+		if userCount == 0 {
+			adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+			if adminEmail == "" {
+				adminEmail = "admin@orderpulse.co.th"
+			}
+			adminPass := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD"))
+			if adminPass == "" {
+				adminPass = "OrderPulse@2026"
+			}
+			hashBytes, err := bcrypt.GenerateFromPassword([]byte(adminPass), bcrypt.DefaultCost)
+			if err != nil {
+				return err
+			}
+			defaultUsers := []models.User{
+				{
+					Email:        adminEmail,
+					PasswordHash: string(hashBytes),
+					FullName:     "คุณแอดมิน (ผู้ดูแลระบบ)",
+					Role:         "ADMIN",
+					CreatedAt:    time.Now(),
+				},
+			}
+			if err := tx.Create(&defaultUsers).Error; err != nil {
+				return err
 			}
 		}
 

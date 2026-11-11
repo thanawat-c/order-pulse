@@ -6,10 +6,13 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/thanawat-c/order-pulse/backend/internal/handlers"
+	"github.com/thanawat-c/order-pulse/backend/internal/middleware"
 )
 
 func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 	r := gin.Default()
+
+	r.Use(middleware.SecurityHeaders())
 
 	r.Use(cors.New(cors.Config{
 		AllowAllOrigins:  true,
@@ -24,22 +27,31 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 
 	api := r.Group("/api/v1")
 	{
+		// Public endpoints: Healthcheck, Login (Rate-Limited), and External LINE Webhook
 		api.GET("/health", handler.HealthCheck)
-		api.GET("/stats", handler.GetDashboardStats)
-
-		api.GET("/products", handler.GetProducts)
-		api.POST("/products", handler.CreateProduct)
-		api.PATCH("/products/:id/stock", handler.AdjustProductStock)
-		api.POST("/products/reset-demo", handler.ResetDemoData)
-
-		api.POST("/orders/parse", handler.ParseChatOrder)
-		api.POST("/orders/confirm", handler.ConfirmOrder)
-		api.GET("/orders", handler.GetOrders)
-		api.GET("/orders/:id", handler.GetOrderByID)
-		api.POST("/orders/:id/cancel", handler.CancelOrder)
-
-		api.GET("/inbox", handler.GetInboxMessages)
+		api.POST("/auth/login", middleware.LoginRateLimiter(10, time.Minute), handler.Login)
 		api.POST("/webhooks/line", handler.HandleLineWebhook)
+
+		// Protected Back-Office Endpoints (Requires Bearer JWT Token)
+		protected := api.Group("")
+		protected.Use(middleware.AuthRequired())
+		{
+			protected.GET("/auth/me", handler.GetCurrentUser)
+			protected.GET("/stats", handler.GetDashboardStats)
+
+			protected.GET("/products", handler.GetProducts)
+			protected.POST("/products", handler.CreateProduct)
+			protected.PATCH("/products/:id/stock", handler.AdjustProductStock)
+			protected.POST("/products/reset-demo", handler.ResetDemoData)
+
+			protected.POST("/orders/parse", handler.ParseChatOrder)
+			protected.POST("/orders/confirm", handler.ConfirmOrder)
+			protected.GET("/orders", handler.GetOrders)
+			protected.GET("/orders/:id", handler.GetOrderByID)
+			protected.POST("/orders/:id/cancel", handler.CancelOrder)
+
+			protected.GET("/inbox", handler.GetInboxMessages)
+		}
 	}
 
 	return r
