@@ -135,3 +135,10 @@ export interface ChatMessage {
   order_number: string
   created_at: string
 }
+
+export interface AuthUser {
+  id: number
+  email: string
+  full_name: string
+  role: string
+}

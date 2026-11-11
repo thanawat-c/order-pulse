@@ -18,14 +18,16 @@ import {
   Send,
   Pencil,
   X,
+  LogOut,
 } from 'lucide-vue-next'
-import { api } from './services/api'
+import { api, getStoredUser, getStoredToken, setOnUnauthorized } from './services/api'
 import {
   buildLineDraftSummary,
   exportOrdersToCsv,
   exportProductsToCsv,
 } from './utils/export'
 import type {
+  AuthUser,
   ChatMessage,
   DashboardStats,
   Order,
@@ -35,7 +37,9 @@ import type {
 } from './types/order'
 import InvoiceModal from './components/InvoiceModal.vue'
 import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
+import LoginView from './components/LoginView.vue'
 
+const currentUser = ref<AuthUser | null>(getStoredToken() ? getStoredUser() : null)
 const activeTab = ref<'workbench' | 'inventory' | 'orders'>('workbench')
 
 const stats = ref<DashboardStats | null>(null)
@@ -448,14 +452,32 @@ async function handleCancelOrder(orderId: number) {
   }
 }
 
-onMounted(async () => {
+async function handleLoginSuccess(user: AuthUser) {
+  currentUser.value = user
   await loadAllData()
   await handleParseChat()
+}
+
+function handleLogout() {
+  api.logout()
+  currentUser.value = null
+}
+
+onMounted(async () => {
+  setOnUnauthorized(() => {
+    currentUser.value = null
+  })
+  if (currentUser.value) {
+    await loadAllData()
+    await handleParseChat()
+  }
 })
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-100/80 text-slate-900">
+  <LoginView v-if="!currentUser" @login-success="handleLoginSuccess" />
+
+  <div v-else class="min-h-screen bg-slate-100/80 text-slate-900">
     <!-- Top App Bar (Page365 / LINE OA Manager Style) -->
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
       <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -532,7 +554,16 @@ onMounted(async () => {
             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
           >
             <RotateCcw class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">รีเซ็ตข้อมูล</span>
+            <span class="hidden sm:inline">รีเซ็ต</span>
+          </button>
+
+          <button
+            @click="handleLogout"
+            title="ออกจากระบบ"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <LogOut class="h-3.5 w-3.5" />
+            <span class="hidden sm:inline">ออกจากระบบ</span>
           </button>
         </div>
       </div>

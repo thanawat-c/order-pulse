@@ -1,4 +1,5 @@
 import type {
+  AuthUser,
   ChatMessage,
   ConfirmOrderPayload,
   DashboardStats,
@@ -8,16 +9,53 @@ import type {
 } from '../types/order'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const TOKEN_KEY = 'orderpulse_jwt'
+const USER_KEY = 'orderpulse_user'
+
+let unauthorizedHandler: (() => void) | null = null
+
+export function setOnUnauthorized(cb: () => void) {
+  unauthorizedHandler = cb
+}
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function getStoredUser(): AuthUser | null {
+  const raw = localStorage.getItem(USER_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as AuthUser
+  } catch {
+    return null
+  }
+}
+
+export function clearStoredAuth() {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = getStoredToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  }
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {}),
-    },
     ...options,
+    headers,
   })
   const data = await res.json().catch(() => ({}))
+  if (res.status === 401 && path !== '/auth/login') {
+    clearStoredAuth()
+    if (unauthorizedHandler) unauthorizedHandler()
+  }
   if (!res.ok) {
     throw new Error(data.error || `HTTP error ${res.status}`)
   }
@@ -25,6 +63,20 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  async login(email: string, password: string): Promise<{ token: string; user: AuthUser }> {
+    const res = await request<{ token: string; user: AuthUser }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    localStorage.setItem(TOKEN_KEY, res.token)
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user))
+    return res
+  },
+
+  logout() {
+    clearStoredAuth()
+  },
+
   async getStats(): Promise<DashboardStats> {
     const res = await request<DashboardStats>('/stats')
     return {
