@@ -64,6 +64,9 @@ const isSendingWebhook = ref(false)
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
 const restockingId = ref<number | null>(null)
+const activeRestockProductId = ref<number | null>(null)
+const restockQty = ref<number>(10)
+const restockNote = ref('')
 
 const rawChatInput = ref('')
 const followUpText = ref('')
@@ -415,14 +418,24 @@ async function handleConfirmOrder() {
   }
 }
 
-async function handleQuickRestock(product: Product, amount = 10) {
+function openRestockForm(product: Product) {
+  activeRestockProductId.value = product.id
+  restockQty.value = 10
+  restockNote.value = ''
+}
+
+async function handleSubmitRestock(product: Product) {
+  const amount = Number(restockQty.value)
+  if (!amount || amount < 1) return
   restockingId.value = product.id
   try {
-    await api.restockProduct(product.id, amount, 'เติมสต็อก')
+    await api.restockProduct(product.id, amount, restockNote.value.trim() || 'รับสินค้าเข้าคลัง')
+    activeRestockProductId.value = null
     await loadAllData()
     if (draftOrder.value) {
       recalculateDraftTotals()
     }
+    successBanner.value = `เติมสต็อก ${product.name} จำนวน +${amount} ${product.unit} เรียบร้อยแล้ว`
   } catch (err: any) {
     alert(err.message || 'เกิดข้อผิดพลาด')
   } finally {
@@ -1100,18 +1113,18 @@ onMounted(async () => {
                         ปรับจำนวนเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
                       </button>
                       <button
-                        @click="handleQuickRestock(item.matched_product, 10)"
-                        class="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 font-semibold text-emerald-800 hover:bg-emerald-100"
-                      >
-                        + เติมสต็อก 10 {{ item.matched_product.unit }}
-                      </button>
-                      <button
                         v-if="item.substitute_product"
                         @click="swapWithSubstitute(item)"
                         class="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
                       >
                         <ArrowRightLeft class="h-3 w-3" />
                         สลับเป็นรุ่นทดแทน ({{ item.substitute_product.name }})
+                      </button>
+                      <button
+                        @click="activeTab = 'inventory'; inventorySubTab = 'products'; openRestockForm(item.matched_product)"
+                        class="rounded-md border border-slate-200 bg-white px-2 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        ไปหน้าคลังสินค้าเพื่อรับของเข้า →
                       </button>
                     </div>
                   </div>
@@ -1331,12 +1344,43 @@ onMounted(async () => {
                     </span>
                   </td>
                   <td class="whitespace-nowrap px-3.5 py-3 text-right">
-                    <button
-                      @click="handleQuickRestock(prod, 10)"
-                      :disabled="restockingId === prod.id"
-                      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    <div
+                      v-if="activeRestockProductId === prod.id"
+                      class="inline-flex items-center justify-end gap-1.5"
                     >
-                      +10
+                      <input
+                        v-model.number="restockQty"
+                        type="number"
+                        min="1"
+                        placeholder="จำนวน"
+                        class="w-16 rounded-lg border border-indigo-300 bg-white px-2 py-1 text-right font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                      <input
+                        v-model="restockNote"
+                        type="text"
+                        placeholder="หมายเหตุ (เช่น ล็อตใหม่)"
+                        class="hidden w-28 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none sm:inline-block"
+                      />
+                      <button
+                        @click="handleSubmitRestock(prod)"
+                        :disabled="restockingId === prod.id || !restockQty || restockQty < 1"
+                        class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        บันทึก
+                      </button>
+                      <button
+                        @click="activeRestockProductId = null"
+                        class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-500 hover:bg-slate-50"
+                      >
+                        ยกเลิก
+                      </button>
+                    </div>
+                    <button
+                      v-else
+                      @click="openRestockForm(prod)"
+                      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      เติมสต็อก
                     </button>
                   </td>
                 </tr>
@@ -1549,19 +1593,12 @@ onMounted(async () => {
                 <div class="flex shrink-0 items-center gap-2">
                   <span
                     :class="[
-                      'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold',
+                      'rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold',
                       prod.stock === 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800',
                     ]"
                   >
-                    เหลือ {{ prod.stock }} {{ prod.unit }}
+                    {{ prod.stock === 0 ? 'หมดสต็อก' : `เหลือ ${prod.stock} ${prod.unit}` }}
                   </span>
-                  <button
-                    @click="handleQuickRestock(prod, 10)"
-                    :disabled="restockingId === prod.id"
-                    class="rounded-lg bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-                  >
-                    +10
-                  </button>
                 </div>
               </div>
             </div>
