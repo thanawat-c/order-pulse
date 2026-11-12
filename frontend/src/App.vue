@@ -19,6 +19,7 @@ import {
   Pencil,
   X,
   LogOut,
+  BarChart3,
 } from 'lucide-vue-next'
 import { api, getStoredUser, getStoredToken, setOnUnauthorized } from './services/api'
 import {
@@ -40,7 +41,8 @@ import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
 import LoginView from './components/LoginView.vue'
 
 const currentUser = ref<AuthUser | null>(getStoredToken() ? getStoredUser() : null)
-const activeTab = ref<'workbench' | 'inventory' | 'movements' | 'orders'>('workbench')
+const activeTab = ref<'workbench' | 'orders' | 'inventory' | 'dashboard'>('workbench')
+const inventorySubTab = ref<'products' | 'movements'>('products')
 const showSimulator = ref(false)
 
 const stats = ref<DashboardStats | null>(null)
@@ -136,6 +138,10 @@ async function handleCreateProduct() {
 
 const activeInboxMessage = computed(() =>
   inboxMessages.value.find((m) => m.id === activeInboxId.value)
+)
+
+const pendingInboxCount = computed(
+  () => inboxMessages.value.filter((m) => m.status === 'PENDING').length
 )
 
 const categories = computed(() => {
@@ -502,6 +508,24 @@ onMounted(async () => {
             >
               <MessageSquareText class="h-3.5 w-3.5" />
               <span>แชท & ออกบิล</span>
+              <span
+                v-if="pendingInboxCount > 0"
+                class="rounded-full bg-indigo-600 px-1.5 py-0.2 text-[10px] font-bold text-white"
+              >
+                {{ pendingInboxCount }}
+              </span>
+            </button>
+            <button
+              @click="activeTab = 'orders'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                activeTab === 'orders'
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+              ]"
+            >
+              <Receipt class="h-3.5 w-3.5" />
+              <span>คำสั่งซื้อ</span>
             </button>
             <button
               @click="activeTab = 'inventory'"
@@ -522,43 +546,27 @@ onMounted(async () => {
               </span>
             </button>
             <button
-              @click="activeTab = 'movements'"
+              @click="activeTab = 'dashboard'"
               :class="[
                 'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
-                activeTab === 'movements'
+                activeTab === 'dashboard'
                   ? 'bg-indigo-50 text-indigo-700'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
               ]"
             >
-              <ArrowRightLeft class="h-3.5 w-3.5" />
-              <span>ประวัติสต็อก</span>
-            </button>
-            <button
-              @click="activeTab = 'orders'"
-              :class="[
-                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition',
-                activeTab === 'orders'
-                  ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-              ]"
-            >
-              <Receipt class="h-3.5 w-3.5" />
-              <span>ประวัติบิล ({{ orders.length }})</span>
+              <BarChart3 class="h-3.5 w-3.5" />
+              <span>ภาพรวม</span>
             </button>
           </nav>
         </div>
 
-        <div class="flex items-center gap-3">
-          <div class="hidden items-center gap-4 text-xs md:flex">
-            <div class="text-slate-500">
-              ยอดขายสุทธิ:
-              <span class="font-mono font-bold text-slate-900">฿{{ formatCurrency(stats?.total_revenue || 0) }}</span>
-            </div>
-            <div class="h-3.5 w-px bg-slate-200"></div>
-            <div class="text-slate-500">
-              ยืนยันแล้ว:
-              <span class="font-mono font-bold text-slate-900">{{ stats?.total_orders || 0 }} บิล</span>
-            </div>
+        <div class="flex items-center gap-2.5">
+          <div class="hidden items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-xs sm:flex">
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+            <span class="font-medium text-slate-700">{{ currentUser.name }}</span>
+            <span class="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              {{ currentUser.role }}
+            </span>
           </div>
 
           <button
@@ -1162,9 +1170,40 @@ onMounted(async () => {
         </section>
       </div>
 
-      <!-- ==================== TAB 2: INVENTORY (PRODUCTS ONLY) ==================== -->
-      <div v-if="activeTab === 'inventory'">
-        <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <!-- ==================== TAB 2: INVENTORY (WITH SUB-TAB SWITCHER) ==================== -->
+      <div v-if="activeTab === 'inventory'" class="space-y-4">
+        <!-- Segmented Sub-Tab Toggle (Products vs Stock Ledger) -->
+        <div class="flex items-center justify-between">
+          <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              @click="inventorySubTab = 'products'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+                inventorySubTab === 'products'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900',
+              ]"
+            >
+              <Layers class="h-3.5 w-3.5" />
+              <span>รายการสินค้า ({{ products.length }})</span>
+            </button>
+            <button
+              @click="inventorySubTab = 'movements'"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+                inventorySubTab === 'movements'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900',
+              ]"
+            >
+              <ArrowRightLeft class="h-3.5 w-3.5" />
+              <span>ประวัติความเคลื่อนไหวสต็อก</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB A: PRODUCT CATALOG -->
+        <div v-if="inventorySubTab === 'products'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 class="text-sm font-bold text-slate-900">รายการสินค้าในคลัง</h2>
 
@@ -1305,26 +1344,14 @@ onMounted(async () => {
             </table>
           </div>
         </div>
-      </div>
 
-      <!-- ==================== TAB 3: STOCK MOVEMENTS LEDGER ==================== -->
-      <div v-if="activeTab === 'movements'" class="space-y-4">
-        <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+        <!-- SUB-TAB B: STOCK MOVEMENTS LEDGER -->
+        <div v-if="inventorySubTab === 'movements'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex items-center justify-between gap-2">
             <div>
               <h2 class="text-sm font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก</h2>
               <p class="text-xs text-slate-500">รายการตัดสต็อกจากการยืนยันบิล, เติมสต็อก, และคืนสต็อกเมื่อยกเลิกบิล</p>
             </div>
-            <button
-              @click="showSimulator = !showSimulator"
-              class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              {{ showSimulator ? 'ซ่อนตัวจำลอง' : 'ทดสอบ Concurrency' }}
-            </button>
-          </div>
-
-          <div v-if="showSimulator" class="mb-4">
-            <ConcurrencySimulator :products="products" @refresh="loadAllData" />
           </div>
 
           <div
@@ -1372,7 +1399,7 @@ onMounted(async () => {
       <!-- ==================== TAB 3: ORDERS ==================== -->
       <div v-if="activeTab === 'orders'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <div class="mb-4 flex items-center justify-between gap-2">
-          <h2 class="text-sm font-bold text-slate-900">ประวัติใบสั่งซื้อ</h2>
+          <h2 class="text-sm font-bold text-slate-900">รายการคำสั่งซื้อ ({{ orders.length }})</h2>
           <button
             v-if="orders.length > 0"
             @click="exportOrdersToCsv(orders)"
@@ -1387,7 +1414,7 @@ onMounted(async () => {
           v-if="orders.length === 0"
           class="rounded-xl bg-slate-50 p-8 text-center text-xs text-slate-400"
         >
-          ยังไม่มีประวัติใบสั่งซื้อ
+          ยังไม่มีรายการคำสั่งซื้อ
         </div>
 
         <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -1439,6 +1466,168 @@ onMounted(async () => {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 4: DASHBOARD / OVERVIEW (ภาพรวม) ==================== -->
+      <div v-if="activeTab === 'dashboard'" class="space-y-4">
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <div class="text-xs font-medium text-slate-500">ยอดขายสุทธิ (รวม VAT)</div>
+            <div class="mt-1.5 font-mono text-2xl font-bold text-slate-900">
+              ฿{{ formatCurrency(stats?.total_revenue || 0) }}
+            </div>
+            <div class="mt-1 text-[11px] text-emerald-600">คำนวณเฉพาะบิลที่ยืนยันแล้ว</div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <div class="text-xs font-medium text-slate-500">คำสั่งซื้อที่ยืนยันแล้ว</div>
+            <div class="mt-1.5 font-mono text-2xl font-bold text-slate-900">
+              {{ stats?.total_orders || 0 }}
+              <span class="text-sm font-normal text-slate-500">บิล</span>
+            </div>
+            <div class="mt-1 text-[11px] text-slate-500">
+              แชทรอตรวจสอบ: <span class="font-semibold text-indigo-600">{{ pendingInboxCount }} รายการ</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <div class="text-xs font-medium text-slate-500">สินค้าต้องเติมสต็อก</div>
+            <div class="mt-1.5 font-mono text-2xl font-bold text-amber-600">
+              {{ (stats?.low_stock_count || 0) + (stats?.out_of_stock_count || 0) }}
+              <span class="text-sm font-normal text-slate-500">รายการ</span>
+            </div>
+            <div class="mt-1 text-[11px] text-slate-500">
+              หมดสต็อก {{ stats?.out_of_stock_count || 0 }} • ใกล้หมด {{ stats?.low_stock_count || 0 }}
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-white p-4">
+            <div class="text-xs font-medium text-slate-500">เวลาที่ประหยัดได้จาก AI</div>
+            <div class="mt-1.5 font-mono text-2xl font-bold text-indigo-600">
+              ~{{ stats?.estimated_saved_mins || 0 }}
+              <span class="text-sm font-normal text-slate-500">นาที</span>
+            </div>
+            <div class="mt-1 text-[11px] text-slate-500">
+              ความเร็วสกัดเฉลี่ย {{ stats?.avg_extraction_ms || 12 }} ms/ออเดอร์
+            </div>
+          </div>
+        </div>
+
+        <!-- Two-Column Overview: Low Stock Alerts & Recent Confirmed Orders -->
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- Low Stock Alert Card -->
+          <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">สินค้าใกล้หมด / หมดสต็อก</h3>
+              <button
+                @click="activeTab = 'inventory'; inventorySubTab = 'products'"
+                class="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                จัดการคลังสินค้า →
+              </button>
+            </div>
+
+            <div
+              v-if="products.filter((p) => p.stock <= p.min_stock).length === 0"
+              class="rounded-lg bg-emerald-50 p-6 text-center text-xs font-medium text-emerald-700"
+            >
+              สต็อกสินค้าทุกรายการอยู่ในเกณฑ์ปกติ
+            </div>
+            <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              <div
+                v-for="prod in products.filter((p) => p.stock <= p.min_stock)"
+                :key="prod.id"
+                class="flex items-center justify-between gap-3 p-3 text-xs"
+              >
+                <div class="min-w-0">
+                  <div class="truncate font-semibold text-slate-900">{{ prod.name }}</div>
+                  <div class="font-mono text-[11px] text-slate-400">{{ prod.sku }} • ขั้นต่ำ {{ prod.min_stock }} {{ prod.unit }}</div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span
+                    :class="[
+                      'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold',
+                      prod.stock === 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800',
+                    ]"
+                  >
+                    เหลือ {{ prod.stock }} {{ prod.unit }}
+                  </span>
+                  <button
+                    @click="handleQuickRestock(prod, 10)"
+                    :disabled="restockingId === prod.id"
+                    class="rounded-lg bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                  >
+                    +10
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Orders Card -->
+          <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">คำสั่งซื้อล่าสุด</h3>
+              <button
+                @click="activeTab = 'orders'"
+                class="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                ดูทั้งหมด ({{ orders.length }}) →
+              </button>
+            </div>
+
+            <div
+              v-if="orders.length === 0"
+              class="rounded-lg bg-slate-50 p-6 text-center text-xs text-slate-400"
+            >
+              ยังไม่มีคำสั่งซื้อ
+            </div>
+            <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              <div
+                v-for="ord in orders.slice(0, 5)"
+                :key="ord.id"
+                class="flex items-center justify-between gap-3 p-3 text-xs"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-indigo-600">{{ ord.order_number }}</span>
+                    <span class="truncate font-medium text-slate-800">{{ ord.customer_name }}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-400">{{ formatDate(ord.created_at) }}</div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="font-mono font-bold text-slate-900">฿{{ formatCurrency(ord.grand_total) }}</span>
+                  <button
+                    @click="selectedInvoiceOrder = ord"
+                    class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    ดูบิล
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- System Concurrency Stress-Test Section -->
+        <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">ทดสอบการตัดสต็อกพร้อมกัน (Atomic Stock Reservation Test)</h3>
+              <p class="text-xs text-slate-500">จำลองเหตุการณ์พนักงานหลายแชทยืนยันบิลแย่งสินค้าชิ้นสุดท้ายพร้อมกันในระดับเสี้ยววินาที</p>
+            </div>
+            <button
+              @click="showSimulator = !showSimulator"
+              class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {{ showSimulator ? 'ซ่อนตัวจำลอง' : 'เปิดการทดสอบ' }}
+            </button>
+          </div>
+          <div v-if="showSimulator" class="mt-4">
+            <ConcurrencySimulator :products="products" @refresh="loadAllData" />
           </div>
         </div>
       </div>
