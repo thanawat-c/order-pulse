@@ -105,6 +105,7 @@ type CreateProductInput struct {
 	Unit      string  `json:"unit"`
 	UnitPrice float64 `json:"unit_price" binding:"required,min=1"`
 	Stock     int     `json:"stock"`
+	MinStock  int     `json:"min_stock"`
 	Aliases   string  `json:"aliases"`
 }
 
@@ -125,6 +126,10 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 	if unit == "" {
 		unit = "ชิ้น"
 	}
+	minStock := in.MinStock
+	if minStock <= 0 {
+		minStock = 5
+	}
 	aliases := strings.TrimSpace(in.Aliases)
 	if aliases == "" {
 		aliases = strings.ToLower(name)
@@ -139,11 +144,43 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 		Unit:      unit,
 		UnitPrice: in.UnitPrice,
 		Stock:     in.Stock,
-		MinStock:  5,
+		MinStock:  minStock,
 		Aliases:   aliases,
 		UpdatedAt: time.Now(),
 	}
 	if err := s.db.Create(&prod).Error; err != nil {
+		return nil, err
+	}
+	return &prod, nil
+}
+
+func (s *OrderService) UpdateProduct(id uint, in CreateProductInput) (*models.Product, error) {
+	var prod models.Product
+	if err := s.db.First(&prod, id).Error; err != nil {
+		return nil, ErrProductNotFound
+	}
+	if name := strings.TrimSpace(in.Name); name != "" {
+		prod.Name = name
+	}
+	if sku := strings.ToUpper(strings.TrimSpace(in.SKU)); sku != "" {
+		prod.SKU = sku
+	}
+	if cat := strings.TrimSpace(in.Category); cat != "" {
+		prod.Category = cat
+	}
+	if unit := strings.TrimSpace(in.Unit); unit != "" {
+		prod.Unit = unit
+	}
+	if in.UnitPrice > 0 {
+		prod.UnitPrice = in.UnitPrice
+	}
+	if in.MinStock >= 0 {
+		prod.MinStock = in.MinStock
+	}
+	prod.Aliases = strings.TrimSpace(in.Aliases)
+	prod.UpdatedAt = time.Now()
+
+	if err := s.db.Save(&prod).Error; err != nil {
 		return nil, err
 	}
 	return &prod, nil

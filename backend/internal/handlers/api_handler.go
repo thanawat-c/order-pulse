@@ -78,6 +78,29 @@ func (h *APIHandler) CreateProduct(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"product": prod})
 }
 
+func (h *APIHandler) UpdateProduct(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid product id"})
+		return
+	}
+	var req services.CreateProductInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณาระบุข้อมูลสินค้าให้ถูกต้อง"})
+		return
+	}
+	prod, err := h.orderService.UpdateProduct(uint(idVal), req)
+	if err != nil {
+		if errors.Is(err, services.ErrProductNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"product": prod})
+}
+
 type restockRequest struct {
 	AddQuantity int    `json:"add_quantity" binding:"required"`
 	Reason      string `json:"reason"`

@@ -101,10 +101,30 @@ export const api = {
     unit?: string
     unit_price: number
     stock: number
+    min_stock?: number
     aliases?: string
   }): Promise<Product> {
     const res = await request<{ product: Product }>('/products', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return res.product
+  },
+
+  async updateProduct(
+    productId: number,
+    payload: {
+      sku?: string
+      name: string
+      category?: string
+      unit?: string
+      unit_price: number
+      min_stock?: number
+      aliases?: string
+    }
+  ): Promise<Product> {
+    const res = await request<{ product: Product }>(`/products/${productId}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     })
     return res.product
