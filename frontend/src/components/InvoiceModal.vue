@@ -115,14 +115,14 @@ function printInvoice() {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
                 <span class="text-xs text-slate-400">{{ idx + 1 }}.</span>
-                <span class="font-mono text-xs font-semibold text-indigo-600">{{ item.sku }}</span>
+                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{{ item.sku }}</span>
                 <span class="truncate font-medium text-slate-900">{{ item.product_name }}</span>
               </div>
               <div class="mt-0.5 pl-5 text-xs text-slate-500">
                 {{ item.quantity }} {{ item.unit }} × ฿{{ formatCurrency(item.unit_price) }}
               </div>
             </div>
-            <div class="shrink-0 font-mono font-semibold text-slate-900">
+            <div class="shrink-0 tabular-nums font-semibold text-slate-900">
               ฿{{ formatCurrency(item.line_total) }}
             </div>
           </div>
@@ -132,15 +132,15 @@ function printInvoice() {
         <div class="ml-auto max-w-xs space-y-1.5 text-xs sm:text-sm">
           <div class="flex justify-between text-slate-500">
             <span>ยอดก่อนภาษี</span>
-            <span class="font-mono text-slate-800">฿{{ formatCurrency(order.sub_total) }}</span>
+            <span class="tabular-nums text-slate-800">฿{{ formatCurrency(order.sub_total) }}</span>
           </div>
           <div class="flex justify-between text-slate-500">
             <span>VAT 7%</span>
-            <span class="font-mono text-slate-800">฿{{ formatCurrency(order.vat_amount) }}</span>
+            <span class="tabular-nums text-slate-800">฿{{ formatCurrency(order.vat_amount) }}</span>
           </div>
           <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
             <span>ยอดสุทธิ</span>
-            <span class="font-mono text-indigo-600">฿{{ formatCurrency(order.grand_total) }}</span>
+            <span class="tabular-nums text-slate-900">฿{{ formatCurrency(order.grand_total) }}</span>
           </div>
         </div>
       </div>
@@ -168,7 +168,7 @@ function printInvoice() {
           </button>
           <button
             @click="printInvoice"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
           >
             <Printer class="h-3.5 w-3.5" />
             พิมพ์เอกสาร
