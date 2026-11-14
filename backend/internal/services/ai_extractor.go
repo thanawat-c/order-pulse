@@ -482,11 +482,17 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 }
 
 func isMetadataSegment(seg string) bool {
-	lower := strings.ToLower(seg)
+	trimmed := strings.TrimSpace(seg)
+	if strings.HasSuffix(trimmed, ":") || strings.HasSuffix(trimmed, "：") {
+		return true
+	}
+	lower := strings.ToLower(trimmed)
 	metaKeywords := []string{
 		"คุณ", "บริษัท", "บจก", "หจก", "ร้าน", "โทร", "เบอร์", "ส่งที่", "จัดส่ง",
-		"ที่อยู่", "แขวง", "เขต", "กรุงเทพ", "กทม", "ใบกำกับภาษี", "ผู้เสียภาษี",
-		"รบกวน", "ด่วนครับ", "ด่วนค่ะ", "ขอบคุณ",
+		"ที่อยู่", "แขวง", "เขต", "ถนน", "อาคาร", "ชั้น", "สาขา", "ออฟฟิศ",
+		"กรุงเทพ", "กทม", "สุขุมวิท", "อโศก", "บางนา", "คลองเตย",
+		"ใบกำกับภาษี", "ผู้เสียภาษี", "รบกวน", "ด่วนครับ", "ด่วนค่ะ", "ขอบคุณ",
+		"สั่งวัสดุ", "สั่งของ", "สั่งซื้อ", "รายการดังนี้", "ตามนี้",
 	}
 	for _, kw := range metaKeywords {
 		if strings.Contains(lower, kw) {
