@@ -17,6 +17,18 @@ func SecurityHeaders() gin.HandlerFunc {
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("X-XSS-Protection", "1; mode=block")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		c.Header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		c.Next()
+	}
+}
+
+// MaxBodySize limits incoming request payload size to prevent memory exhaustion / DoS attacks.
+func MaxBodySize(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+		}
 		c.Next()
 	}
 }
@@ -50,12 +62,37 @@ func AuthRequired() gin.HandlerFunc {
 	}
 }
 
+// RequireRole restricts sensitive endpoints to specific user roles (e.g., ADMIN).
+func RequireRole(allowedRoles ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		roleVal, exists := c.Get("user_role")
+		if !exists {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error": "ไม่มีสิทธิ์เข้าถึงส่วนนี้",
+				"code":  "FORBIDDEN",
+			})
+			return
+		}
+		userRole, _ := roleVal.(string)
+		for _, r := range allowedRoles {
+			if strings.EqualFold(userRole, r) {
+				c.Next()
+				return
+			}
+		}
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+			"error": "เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่ดำเนินการนี้ได้",
+			"code":  "FORBIDDEN",
+		})
+	}
+}
+
 type ipAttempt struct {
 	count     int
 	resetTime time.Time
 }
 
-// LoginRateLimiter protects the login endpoint against brute-force password guessing attacks.
+// LoginRateLimiter protects endpoints against brute-force or flood attacks.
 func LoginRateLimiter(maxAttempts int, window time.Duration) gin.HandlerFunc {
 	var mu sync.Mutex
 	visitors := make(map[string]*ipAttempt)
@@ -65,6 +102,15 @@ func LoginRateLimiter(maxAttempts int, window time.Duration) gin.HandlerFunc {
 		now := time.Now()
 
 		mu.Lock()
+		// Periodic cleanup of expired entries to prevent unbounded map growth
+		if len(visitors) > 1000 {
+			for k, v := range visitors {
+				if now.After(v.resetTime) {
+					delete(visitors, k)
+				}
+			}
+		}
+
 		entry, exists := visitors[ip]
 		if !exists || now.After(entry.resetTime) {
 			visitors[ip] = &ipAttempt{
@@ -80,7 +126,7 @@ func LoginRateLimiter(maxAttempts int, window time.Duration) gin.HandlerFunc {
 		if entry.count > maxAttempts {
 			mu.Unlock()
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error": "พยายามเข้าสู่ระบบเกินจำนวนครั้งที่กำหนด กรุณารอสักครู่แล้วลองใหม่",
+				"error": "คำขอเกินจำนวนครั้งที่กำหนด กรุณารอสักครู่แล้วลองใหม่",
 				"code":  "RATE_LIMITED",
 			})
 			return

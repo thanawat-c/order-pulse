@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -12,10 +14,29 @@ import (
 func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 	r := gin.Default()
 
+	// Disable trusting arbitrary X-Forwarded-For headers from untrusted proxies
+	// so rate-limiting IP checks cannot be spoofed.
+	_ = r.SetTrustedProxies(nil)
+
 	r.Use(middleware.SecurityHeaders())
+	r.Use(middleware.MaxBodySize(1 << 20)) // 1 MB max request body size
+
+	allowedOrigins := []string{
+		"http://localhost:5173",
+		"http://127.0.0.1:5173",
+		"http://localhost:4173",
+		"http://localhost:8080",
+	}
+	if envOrigins := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS")); envOrigins != "" {
+		for _, o := range strings.Split(envOrigins, ",") {
+			if trimmed := strings.TrimSpace(o); trimmed != "" {
+				allowedOrigins = append(allowedOrigins, trimmed)
+			}
+		}
+	}
 
 	r.Use(cors.New(cors.Config{
-		AllowAllOrigins:  true,
+		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "Idempotency-Key"},
 		ExposeHeaders:    []string{"Content-Length"},
@@ -27,10 +48,10 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 
 	api := r.Group("/api/v1")
 	{
-		// Public endpoints: Healthcheck, Login (Rate-Limited), and External LINE Webhook
+		// Public endpoints: Healthcheck, Login (Rate-Limited), and External LINE Webhook (Rate-Limited)
 		api.GET("/health", handler.HealthCheck)
 		api.POST("/auth/login", middleware.LoginRateLimiter(10, time.Minute), handler.Login)
-		api.POST("/webhooks/line", handler.HandleLineWebhook)
+		api.POST("/webhooks/line", middleware.LoginRateLimiter(60, time.Minute), handler.HandleLineWebhook)
 
 		// Protected Back-Office Endpoints (Requires Bearer JWT Token)
 		protected := api.Group("")
@@ -43,7 +64,7 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.POST("/products", handler.CreateProduct)
 			protected.PUT("/products/:id", handler.UpdateProduct)
 			protected.PATCH("/products/:id/stock", handler.AdjustProductStock)
-			protected.POST("/products/reset-demo", handler.ResetDemoData)
+			protected.POST("/products/reset-demo", middleware.RequireRole("ADMIN"), handler.ResetDemoData)
 
 			protected.POST("/orders/parse", handler.ParseChatOrder)
 			protected.POST("/orders/confirm", handler.ConfirmOrder)
