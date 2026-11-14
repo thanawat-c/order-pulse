@@ -50,7 +50,10 @@ function printInvoice() {
     class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4 backdrop-blur-xs"
     @click.self="emit('close')"
   >
-    <div class="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+    <div
+      id="printable-invoice"
+      class="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+    >
       <!-- Top Header: Title on Left, Close (X) pinned on Top-Right -->
       <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
         <div class="min-w-0">
@@ -73,14 +76,14 @@ function printInvoice() {
               ยืนยันแล้ว
             </span>
           </div>
-          <p class="mt-0.5 font-mono text-xs text-slate-500">
+          <p class="mt-0.5 tabular-nums text-xs text-slate-500">
             {{ order.order_number }} • {{ formatDate(order.created_at) }}
           </p>
         </div>
 
         <button
           @click="emit('close')"
-          class="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          class="no-print -mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           title="ปิดหน้าต่าง"
         >
           <X class="h-5 w-5" />
@@ -146,7 +149,7 @@ function printInvoice() {
       </div>
 
       <!-- Bottom Action Footer -->
-      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:px-6">
+      <div class="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:px-6">
         <div>
           <button
             v-if="order.status !== 'CANCELLED'"

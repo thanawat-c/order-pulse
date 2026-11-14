@@ -45,6 +45,7 @@ import ProductFormModal from './components/ProductFormModal.vue'
 
 const currentUser = ref<AuthUser | null>(getStoredToken() ? getStoredUser() : null)
 const activeTab = ref<'workbench' | 'orders' | 'inventory' | 'dashboard'>('workbench')
+const mobilePane = ref<'inbox' | 'chat' | 'order'>('order')
 const inventorySubTab = ref<'products' | 'movements'>('products')
 const showSimulator = ref(false)
 
@@ -312,6 +313,7 @@ function selectInboxMessage(msg: ChatMessage) {
   showAddItemPicker.value = false
   parseError.value = ''
   confirmError.value = ''
+  mobilePane.value = 'order'
   handleParseChat()
 }
 
@@ -547,7 +549,7 @@ onMounted(async () => {
   <LoginView v-if="!currentUser" @login-success="handleLoginSuccess" />
 
   <div v-else class="min-h-screen bg-slate-100 text-slate-900">
-    <!-- Top App Bar (Clean Enterprise B2B Header) -->
+    <!-- Top App Bar (Clean Enterprise B2B Header, 100% Responsive) -->
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
       <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex items-center gap-6">
@@ -558,7 +560,8 @@ onMounted(async () => {
             <span class="text-base font-bold tracking-tight text-slate-900">OrderPulse</span>
           </div>
 
-          <nav class="flex items-center gap-1">
+          <!-- Desktop Navigation -->
+          <nav class="hidden items-center gap-1 md:flex">
             <button
               @click="activeTab = 'workbench'"
               :class="[
@@ -625,7 +628,7 @@ onMounted(async () => {
           </nav>
         </div>
 
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2">
           <div class="hidden items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-xs sm:flex">
             <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
             <span class="font-medium text-slate-700">{{ currentUser.name }}</span>
@@ -653,6 +656,56 @@ onMounted(async () => {
           </button>
         </div>
       </div>
+
+      <!-- Mobile Navigation Strip (< 768px) -->
+      <nav class="grid grid-cols-4 border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
+        <button
+          @click="activeTab = 'workbench'"
+          :class="[
+            'flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium',
+            activeTab === 'workbench' ? 'bg-slate-900 text-white' : 'text-slate-600',
+          ]"
+        >
+          <MessageSquareText class="h-3.5 w-3.5" />
+          <span>แชท</span>
+          <span
+            v-if="pendingInboxCount > 0"
+            class="rounded-full bg-blue-100 px-1.5 text-[10px] font-bold text-blue-800"
+          >
+            {{ pendingInboxCount }}
+          </span>
+        </button>
+        <button
+          @click="activeTab = 'orders'"
+          :class="[
+            'flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium',
+            activeTab === 'orders' ? 'bg-slate-900 text-white' : 'text-slate-600',
+          ]"
+        >
+          <Receipt class="h-3.5 w-3.5" />
+          <span>คำสั่งซื้อ</span>
+        </button>
+        <button
+          @click="activeTab = 'inventory'"
+          :class="[
+            'flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium',
+            activeTab === 'inventory' ? 'bg-slate-900 text-white' : 'text-slate-600',
+          ]"
+        >
+          <Layers class="h-3.5 w-3.5" />
+          <span>คลังสินค้า</span>
+        </button>
+        <button
+          @click="activeTab = 'dashboard'"
+          :class="[
+            'flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium',
+            activeTab === 'dashboard' ? 'bg-slate-900 text-white' : 'text-slate-600',
+          ]"
+        >
+          <BarChart3 class="h-3.5 w-3.5" />
+          <span>ภาพรวม</span>
+        </button>
+      </nav>
     </header>
 
     <main class="mx-auto max-w-7xl px-4 py-4 sm:px-6">
@@ -671,12 +724,48 @@ onMounted(async () => {
       </div>
 
       <!-- ==================== TAB 1: 3-PANE CHAT COMMERCE DESK ==================== -->
-      <div
-        v-if="activeTab === 'workbench'"
-        class="grid min-h-[calc(100vh-7.5rem)] grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12"
-      >
+      <div v-if="activeTab === 'workbench'" class="space-y-3">
+        <!-- Mobile / Tablet Pane Switcher (< 1024px) -->
+        <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
+          <button
+            @click="mobilePane = 'inbox'"
+            :class="[
+              'rounded-lg py-2 text-xs font-semibold transition',
+              mobilePane === 'inbox' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50',
+            ]"
+          >
+            1. คิวแชท ({{ inboxMessages.length }})
+          </button>
+          <button
+            @click="mobilePane = 'chat'"
+            :class="[
+              'rounded-lg py-2 text-xs font-semibold transition',
+              mobilePane === 'chat' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50',
+            ]"
+          >
+            2. ข้อความแชท
+          </button>
+          <button
+            @click="mobilePane = 'order'"
+            :class="[
+              'rounded-lg py-2 text-xs font-semibold transition',
+              mobilePane === 'order' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50',
+            ]"
+          >
+            3. ใบสั่งซื้อ ({{ draftOrder?.items.length || 0 }})
+          </button>
+        </div>
+
+        <div
+          class="grid min-h-[calc(100vh-8.5rem)] grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12"
+        >
         <!-- PANE 1 (Left 3 cols): Customer Chat List -->
-        <aside class="flex flex-col border-b border-slate-200 bg-white lg:col-span-3 lg:border-b-0 lg:border-r">
+        <aside
+          :class="[
+            'flex-col border-slate-200 bg-white lg:col-span-3 lg:flex lg:border-r',
+            mobilePane === 'inbox' ? 'flex' : 'hidden',
+          ]"
+        >
           <div class="flex h-12 items-center justify-between border-b border-slate-100 px-4">
             <span class="text-xs font-semibold text-slate-600">
               แชทลูกค้า ({{ inboxMessages.length }})
@@ -766,7 +855,12 @@ onMounted(async () => {
         </aside>
 
         <!-- PANE 2 (Center 4 cols): Chat Conversation Stream -->
-        <section class="flex flex-col border-b border-slate-200 bg-slate-50/70 lg:col-span-4 lg:border-b-0 lg:border-r">
+        <section
+          :class="[
+            'flex-col border-slate-200 bg-slate-50/70 lg:col-span-4 lg:flex lg:border-r',
+            mobilePane === 'chat' ? 'flex' : 'hidden',
+          ]"
+        >
           <!-- Chat Room Header -->
           <div class="flex h-12 items-center justify-between border-b border-slate-200 bg-white px-4">
             <div class="flex min-w-0 items-center gap-2">
@@ -849,7 +943,12 @@ onMounted(async () => {
         </section>
 
         <!-- PANE 3 (Right 5 cols): Clean Order Sheet -->
-        <section class="flex flex-col bg-white lg:col-span-5">
+        <section
+          :class="[
+            'flex-col bg-white lg:col-span-5 lg:flex',
+            mobilePane === 'order' ? 'flex' : 'hidden',
+          ]"
+        >
           <!-- Order Sheet Header -->
           <div class="flex h-12 items-center justify-between border-b border-slate-100 px-5">
             <div class="flex items-center gap-2">
@@ -1197,6 +1296,7 @@ onMounted(async () => {
             </div>
           </div>
         </section>
+        </div>
       </div>
 
       <!-- ==================== TAB 2: INVENTORY (WITH SUB-TAB SWITCHER) ==================== -->

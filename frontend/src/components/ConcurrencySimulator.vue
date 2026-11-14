@@ -138,7 +138,7 @@ async function runConcurrencyRaceTest() {
   <div class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
           <Zap class="h-4 w-4" />
         </div>
         <div>
