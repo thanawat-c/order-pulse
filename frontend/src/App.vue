@@ -1170,29 +1170,26 @@ onMounted(async () => {
                   </div>
                 </div>
 
-                <!-- Unmatched Items Banner -->
+                <!-- Unmatched Items Banner (Compact) -->
                 <div
                   v-if="draftOrder.unmatched_items && draftOrder.unmatched_items.length > 0"
-                  class="mb-3 rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-xs"
+                  class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs"
                 >
-                  <div class="font-semibold text-amber-900">
-                    ไม่พบสินค้านี้ในคลัง ({{ draftOrder.unmatched_items.join(', ') }})
-                  </div>
-                  <p class="mt-0.5 text-amber-700">
-                    เลือกเทียบกับสินค้าที่มีอยู่ หรือเพิ่มเป็นสินค้าใหม่เข้าคลัง:
-                  </p>
-                  <div class="mt-2 flex flex-wrap gap-2">
+                  <span class="font-medium text-amber-900">
+                    ไม่พบในคลัง: "{{ draftOrder.unmatched_items[0] }}"
+                  </span>
+                  <div class="flex items-center gap-1.5">
                     <button
                       @click="showAddItemPicker = true"
-                      class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
+                      class="rounded border border-amber-300 bg-white px-2 py-1 font-medium text-amber-900 hover:bg-amber-100"
                     >
-                      เลือกสินค้าที่มีในคลัง
+                      เทียบสินค้าเดิม
                     </button>
                     <button
                       @click="openCreateProductModal(draftOrder.unmatched_items[0])"
-                      class="rounded-lg bg-slate-900 px-2.5 py-1 font-semibold text-white hover:bg-slate-800"
+                      class="rounded bg-slate-900 px-2 py-1 font-medium text-white hover:bg-slate-800"
                     >
-                      + เพิ่ม "{{ draftOrder.unmatched_items[0] }}" เข้าคลังสินค้า
+                      + เพิ่มสินค้าใหม่
                     </button>
                   </div>
                 </div>
@@ -1208,89 +1205,82 @@ onMounted(async () => {
                   <div
                     v-for="(item, idx) in draftOrder.items"
                     :key="idx"
-                    :class="['p-3.5', item.stock_status !== 'IN_STOCK' ? 'bg-amber-50/40' : 'bg-white']"
+                    class="bg-white px-3.5 py-3"
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0 flex-1">
                         <div class="text-sm font-medium text-slate-900 leading-snug">
                           {{ item.matched_product.name }}
                         </div>
-                        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                          <span class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{{ item.matched_product.sku }}</span>
-                          <span>฿{{ formatCurrency(item.matched_product.unit_price) }} / {{ item.matched_product.unit }}</span>
+                        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                          <span class="tabular-nums">฿{{ formatCurrency(item.matched_product.unit_price) }} / {{ item.matched_product.unit }}</span>
                           <span>•</span>
                           <span
                             :class="
                               item.stock_status === 'IN_STOCK'
-                                ? 'text-emerald-600 font-medium'
+                                ? 'text-slate-500'
                                 : 'text-amber-700 font-semibold'
                             "
                           >
-                            คงเหลือ {{ item.available_stock }} {{ item.matched_product.unit }}
+                            {{
+                              item.available_stock === 0
+                                ? 'สินค้าหมด'
+                                : `คงเหลือ ${item.available_stock} ${item.matched_product.unit}`
+                            }}
                           </span>
+
+                          <!-- Compact inline resolution action (only when stock is insufficient) -->
+                          <button
+                            v-if="item.stock_status !== 'IN_STOCK' && item.available_stock > 0"
+                            @click="adjustQtyToAvailable(item)"
+                            class="font-semibold text-blue-600 hover:underline"
+                          >
+                            ปรับเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
+                          </button>
+                          <button
+                            v-if="item.stock_status !== 'IN_STOCK' && item.substitute_product"
+                            @click="swapWithSubstitute(item)"
+                            :title="item.substitute_product.name"
+                            class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                          >
+                            <ArrowRightLeft class="h-3 w-3" />
+                            ใช้รุ่นทดแทน
+                          </button>
                         </div>
                       </div>
 
                       <!-- Stepper + Line Total + Delete -->
-                      <div class="flex shrink-0 items-center gap-2.5">
+                      <div class="flex shrink-0 items-center gap-2">
                         <div class="flex items-center rounded-lg border border-slate-200 bg-white">
                           <button
                             @click="stepItemQty(item, -1)"
                             class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
                           >
-                            <Minus class="h-3.5 w-3.5" />
+                            <Minus class="h-3 w-3" />
                           </button>
-                          <span class="min-w-[30px] text-center text-sm font-semibold tabular-nums text-slate-900">
+                          <span class="min-w-[26px] text-center text-xs font-semibold tabular-nums text-slate-900">
                             {{ item.requested_qty }}
                           </span>
                           <button
                             @click="stepItemQty(item, 1)"
                             class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
                           >
-                            <Plus class="h-3.5 w-3.5" />
+                            <Plus class="h-3 w-3" />
                           </button>
                         </div>
 
-                        <div class="w-24 text-right text-sm font-semibold tabular-nums text-slate-900">
+                        <div class="w-20 text-right text-sm font-semibold tabular-nums text-slate-900">
                           ฿{{ formatCurrency(item.line_total) }}
                         </div>
 
                         <button
                           @click="removeDraftItem(idx)"
-                          class="text-slate-400 hover:text-rose-600"
+                          class="text-slate-300 hover:text-rose-600"
                           title="ลบรายการ"
                         >
-                          <Trash2 class="h-4 w-4" />
+                          <Trash2 class="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    </div>
-
-                    <!-- Out of stock resolution bar -->
-                    <div
-                      v-if="item.stock_status !== 'IN_STOCK'"
-                      class="mt-2.5 flex flex-wrap items-center gap-2 border-t border-amber-200/60 pt-2.5 text-xs"
-                    >
-                      <button
-                        v-if="item.available_stock > 0"
-                        @click="adjustQtyToAvailable(item)"
-                        class="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100"
-                      >
-                        ปรับจำนวนเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
-                      </button>
-                      <button
-                        v-if="item.substitute_product"
-                        @click="swapWithSubstitute(item)"
-                        class="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700"
-                      >
-                        <ArrowRightLeft class="h-3 w-3" />
-                        สลับเป็นรุ่นทดแทน ({{ item.substitute_product.name }})
-                      </button>
-                      <button
-                        @click="openRestockModal(item.matched_product)"
-                        class="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        รับสต็อกสินค้าเพิ่ม...
-                      </button>
                     </div>
                   </div>
                 </div>
