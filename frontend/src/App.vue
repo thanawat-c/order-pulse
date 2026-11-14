@@ -89,6 +89,22 @@ const isConfirming = ref(false)
 const parseError = ref('')
 const confirmError = ref('')
 const successBanner = ref('')
+const errorBanner = ref('')
+
+// Confirmation dialog state for destructive actions
+const confirmDialog = ref<{
+  open: boolean
+  title: string
+  message: string
+  confirmLabel: string
+  onConfirm: () => Promise<void> | void
+}>({
+  open: false,
+  title: '',
+  message: '',
+  confirmLabel: 'ยืนยัน',
+  onConfirm: () => {},
+})
 
 const draftOrder = ref<ParseOrderResult | null>(null)
 const currentIdempotencyKey = ref('')
@@ -170,7 +186,7 @@ async function handleSaveProduct(payload: {
       await handleParseChat()
     }
   } catch (err: any) {
-    alert(err.message || 'ไม่สามารถบันทึกข้อมูลสินค้าได้')
+    errorBanner.value = err.message || 'ไม่สามารถบันทึกข้อมูลสินค้าได้'
   } finally {
     isSavingProduct.value = false
   }
@@ -195,7 +211,7 @@ async function handleConfirmRestock(payload: {
     }
     successBanner.value = `รับสต็อก "${payload.product.name}" เพิ่ม +${payload.quantity} ${payload.product.unit} เรียบร้อยแล้ว`
   } catch (err: any) {
-    alert(err.message || 'เกิดข้อผิดพลาดในการรับสต็อก')
+    errorBanner.value = err.message || 'เกิดข้อผิดพลาดในการรับสต็อก'
   } finally {
     isSubmittingRestock.value = false
   }
@@ -494,32 +510,53 @@ async function handleConfirmOrder() {
   }
 }
 
-async function handleResetDemo() {
-  loadingInit.value = true
-  try {
-    activeInboxId.value = undefined
-    await api.resetDemoData()
-    await loadAllData()
-    await handleParseChat()
-    successBanner.value = 'รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้นแล้ว'
-  } finally {
-    loadingInit.value = false
+function handleResetDemo() {
+  confirmDialog.value = {
+    open: true,
+    title: 'ยืนยันการรีเซ็ตข้อมูลเริ่มต้น',
+    message: 'ข้อมูลคำสั่งซื้อ คิวแชท และสต็อกสินค้าจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้นทั้งหมด ต้องการดำเนินการต่อหรือไม่?',
+    confirmLabel: 'ยืนยันรีเซ็ตข้อมูล',
+    onConfirm: async () => {
+      confirmDialog.value.open = false
+      loadingInit.value = true
+      try {
+        activeInboxId.value = undefined
+        await api.resetDemoData()
+        await loadAllData()
+        await handleParseChat()
+        successBanner.value = 'รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้นแล้ว'
+      } catch (err: any) {
+        errorBanner.value = err.message || 'ไม่สามารถรีเซ็ตข้อมูลได้'
+      } finally {
+        loadingInit.value = false
+      }
+    },
   }
 }
 
-async function handleCancelOrder(orderId: number) {
-  try {
-    const cancelled = await api.cancelOrder(orderId, 'ยกเลิกบิลและคืนสต็อก')
-    await loadAllData()
-    if (draftOrder.value) {
-      recalculateDraftTotals()
-    }
-    if (selectedInvoiceOrder.value && selectedInvoiceOrder.value.id === orderId) {
-      selectedInvoiceOrder.value = cancelled
-    }
-    successBanner.value = `ยกเลิกบิล ${cancelled.order_number} และคืนสต็อกแล้ว`
-  } catch (err: any) {
-    alert(err.message || 'ไม่สามารถยกเลิกบิลได้')
+function handleCancelOrder(orderId: number) {
+  const targetOrd = orders.value.find((o) => o.id === orderId)
+  confirmDialog.value = {
+    open: true,
+    title: 'ยืนยันการยกเลิกคำสั่งซื้อ',
+    message: `ต้องการยกเลิกใบสั่งซื้อ ${targetOrd?.order_number || ''} และคืนสต็อกสินค้าทั้งหมดกลับเข้าคลังใช่หรือไม่?`,
+    confirmLabel: 'ยืนยันยกเลิกบิล & คืนสต็อก',
+    onConfirm: async () => {
+      confirmDialog.value.open = false
+      try {
+        const cancelled = await api.cancelOrder(orderId, 'ยกเลิกบิลและคืนสต็อก')
+        await loadAllData()
+        if (draftOrder.value) {
+          recalculateDraftTotals()
+        }
+        if (selectedInvoiceOrder.value && selectedInvoiceOrder.value.id === orderId) {
+          selectedInvoiceOrder.value = cancelled
+        }
+        successBanner.value = `ยกเลิกบิล ${cancelled.order_number} และคืนสต็อกแล้ว`
+      } catch (err: any) {
+        errorBanner.value = err.message || 'ไม่สามารถยกเลิกบิลได้'
+      }
+    },
   }
 }
 
@@ -709,7 +746,7 @@ onMounted(async () => {
     </header>
 
     <main class="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-      <!-- Notification Banner -->
+      <!-- Notification Banners -->
       <div
         v-if="successBanner"
         class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800"
@@ -719,6 +756,19 @@ onMounted(async () => {
           <span>{{ successBanner }}</span>
         </div>
         <button @click="successBanner = ''" class="text-xs font-semibold text-emerald-700 hover:underline">
+          ปิด
+        </button>
+      </div>
+
+      <div
+        v-if="errorBanner"
+        class="mb-4 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-800"
+      >
+        <div class="flex items-center gap-2">
+          <AlertTriangle class="h-4 w-4 shrink-0 text-rose-600" />
+          <span>{{ errorBanner }}</span>
+        </div>
+        <button @click="errorBanner = ''" class="text-xs font-semibold text-rose-700 hover:underline">
           ปิด
         </button>
       </div>
@@ -1801,5 +1851,50 @@ onMounted(async () => {
       @close="selectedInvoiceOrder = null"
       @cancel-order="handleCancelOrder"
     />
+
+    <!-- Confirmation Modal for Destructive Actions -->
+    <div
+      v-if="confirmDialog.open"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+      @click.self="confirmDialog.open = false"
+    >
+      <div class="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+              <AlertTriangle class="h-5 w-5" />
+            </div>
+            <h3 class="text-base font-bold text-slate-900">{{ confirmDialog.title }}</h3>
+          </div>
+          <button
+            @click="confirmDialog.open = false"
+            class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X class="h-4 w-4" />
+          </button>
+        </div>
+
+        <p class="mt-3 text-sm leading-relaxed text-slate-600">
+          {{ confirmDialog.message }}
+        </p>
+
+        <div class="mt-5 flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            @click="confirmDialog.open = false"
+            class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            ยกเลิก
+          </button>
+          <button
+            type="button"
+            @click="confirmDialog.onConfirm()"
+            class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+          >
+            {{ confirmDialog.confirmLabel }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
