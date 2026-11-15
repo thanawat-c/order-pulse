@@ -282,6 +282,20 @@ func (h *APIHandler) UpdateInboxMessage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": msg})
 }
 
+func (h *APIHandler) CancelInboxMessage(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid inbox message id"})
+		return
+	}
+	msg, err := h.orderService.CancelInboxMessage(uint(idVal))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": msg})
+}
+
 // lineWebhookPayload supports both official LINE Messaging API webhook payloads (events[])
 // and direct/simulated webhook payloads (sender_name, channel, text).
 type lineWebhookPayload struct {

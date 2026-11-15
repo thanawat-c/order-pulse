@@ -357,9 +357,46 @@ func (s *AIExtractorService) parseWithHybridNLP(rawText string, catalog []models
 			continue
 		}
 
+		noSubCondition := strings.Contains(segTrim, "ถ้าไม่มีไม่เอา") ||
+			strings.Contains(segTrim, "ไม่มีไม่เอา") ||
+			strings.Contains(segTrim, "ไม่เอาตัวแทน") ||
+			strings.Contains(segTrim, "ไม่รับรุ่นทดแทน")
+
+		isExplicitCancel := !noSubCondition && (strings.Contains(segTrim, "ไม่เอา") ||
+			strings.Contains(segTrim, "ยกเลิก") ||
+			strings.Contains(segTrim, "ไม่ต้องเอา") ||
+			strings.Contains(segTrim, "ตัดออก"))
+
 		prod, conf, reason := matchSegmentToCatalog(segTrim, catalog, skuMap)
+		if isExplicitCancel {
+			if prod != nil {
+				// Remove previously matched product from order if customer followed up with "ไม่เอา..." / "ยกเลิก..."
+				if existingIdx, exists := matchedSKUs[prod.SKU]; exists && existingIdx < len(res.Items) {
+					res.Items = append(res.Items[:existingIdx], res.Items[existingIdx+1:]...)
+					matchedSKUs = make(map[string]int)
+					for idx, it := range res.Items {
+						matchedSKUs[it.MatchedProduct.SKU] = idx
+					}
+				}
+			} else {
+				// Also check if the cancellation refers to an unmatched item phrase
+				cancelKey := strings.NewReplacer("งั้นไม่เอา", "", "ไม่เอา", "", "ยกเลิก", "", "ไม่ต้องเอา", "", "ตัดออก", "", "แล้วครับ", "", "แล้วค่ะ", "", "ครับ", "", "ค่ะ", "-", "").Replace(segTrim)
+				cancelKey = strings.TrimSpace(cancelKey)
+				if cancelKey != "" && len(res.UnmatchedItems) > 0 {
+					filtered := make([]string, 0, len(res.UnmatchedItems))
+					for _, u := range res.UnmatchedItems {
+						if !strings.Contains(strings.ToLower(u), strings.ToLower(cancelKey)) {
+							filtered = append(filtered, u)
+						}
+					}
+					res.UnmatchedItems = filtered
+				}
+			}
+			continue
+		}
+
 		if prod == nil {
-			if !isMetadataSegment(segTrim) {
+			if !isMetadataSegment(segTrim) && !noSubCondition {
 				res.UnmatchedItems = append(res.UnmatchedItems, segTrim)
 			}
 			continue
@@ -375,6 +412,12 @@ func (s *AIExtractorService) parseWithHybridNLP(rawText string, catalog []models
 
 		pCopy := *prod
 		item := buildParsedItem(segTrim, qty, &pCopy, conf, reason, catalog)
+		if noSubCondition && item.StockStatus != "IN_STOCK" {
+			item.SubstituteProduct = nil
+			if res.Notes == "" {
+				res.Notes = fmt.Sprintf("ลูกค้าแจ้ง: %s ถ้าไม่มีของ ไม่รับสินค้ารุ่นทดแทน", prod.Name)
+			}
+		}
 		matchedSKUs[prod.SKU] = len(res.Items)
 		res.Items = append(res.Items, item)
 	}

@@ -591,6 +591,18 @@ func (s *OrderService) UpdateInboxMessage(id uint, rawText string) (*models.Chat
 	return &msg, nil
 }
 
+func (s *OrderService) CancelInboxMessage(id uint) (*models.ChatMessage, error) {
+	var msg models.ChatMessage
+	if err := s.db.First(&msg, id).Error; err != nil {
+		return nil, errors.New("ไม่พบข้อความแชท")
+	}
+	msg.Status = "CANCELLED"
+	if err := s.db.Save(&msg).Error; err != nil {
+		return nil, err
+	}
+	return &msg, nil
+}
+
 func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
 	stats := &DashboardStats{}
 

@@ -131,7 +131,7 @@ export interface ChatMessage {
   sender_name: string
   channel: string
   raw_text: string
-  status: 'PENDING' | 'PROCESSED'
+  status: 'PENDING' | 'PROCESSED' | 'CANCELLED'
   order_number: string
   created_at: string
 }

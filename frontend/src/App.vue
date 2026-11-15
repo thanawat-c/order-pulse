@@ -467,6 +467,37 @@ function removeDraftItem(index: number) {
   recalculateDraftTotals()
 }
 
+function dismissUnmatchedItem(index = 0) {
+  if (!draftOrder.value || !draftOrder.value.unmatched_items) return
+  draftOrder.value.unmatched_items.splice(index, 1)
+}
+
+function handleCancelInboxChat() {
+  if (!activeInboxId.value) return
+  const currentMsg = activeInboxMessage.value
+  confirmDialog.value = {
+    open: true,
+    title: 'ยืนยันปิดงานแชท (ลูกค้าไม่รับสินค้า)',
+    message: `ต้องการปิดงานแชทของ "${currentMsg?.sender_name || 'ลูกค้า'}" โดยไม่ออกบิลและไม่ตัดสต็อกใช่หรือไม่?`,
+    confirmLabel: 'ยืนยันปิดแชท (ไม่ออกบิล)',
+    onConfirm: async () => {
+      confirmDialog.value.open = false
+      if (!activeInboxId.value) return
+      try {
+        await api.cancelInboxMessage(activeInboxId.value)
+        await loadAllData()
+        const nextPending = inboxMessages.value.find((m) => m.status === 'PENDING')
+        if (nextPending) {
+          selectInboxMessage(nextPending)
+        }
+        successBanner.value = `ปิดงานแชทของ "${currentMsg?.sender_name || 'ลูกค้า'}" เรียบร้อยแล้ว (ไม่ออกบิล)`
+      } catch (err: any) {
+        errorBanner.value = err.message || 'ไม่สามารถปิดงานแชทได้'
+      }
+    },
+  }
+}
+
 async function selectProductFromPicker(prod: Product) {
   if (!draftOrder.value) return
 
@@ -946,6 +977,12 @@ onMounted(async () => {
                     ออกบิลแล้ว
                   </span>
                   <span
+                    v-else-if="msg.status === 'CANCELLED'"
+                    class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500"
+                  >
+                    ลูกค้าไม่รับ
+                  </span>
+                  <span
                     v-else
                     class="h-2 w-2 shrink-0 rounded-full bg-amber-500"
                     title="รอตรวจสอบ"
@@ -1249,6 +1286,13 @@ onMounted(async () => {
                     >
                       + เพิ่มสินค้าใหม่
                     </button>
+                    <button
+                      @click="dismissUnmatchedItem(0)"
+                      class="rounded border border-slate-200 bg-white px-2 py-1 font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+                      title="ลูกค้าไม่รับรายการนี้ / ตัดออกจากบิล"
+                    >
+                      ตัดออก
+                    </button>
                   </div>
                 </div>
 
@@ -1303,6 +1347,13 @@ onMounted(async () => {
                           >
                             <ArrowRightLeft class="h-3 w-3" />
                             ใช้รุ่นทดแทน
+                          </button>
+                          <button
+                            v-if="item.stock_status !== 'IN_STOCK'"
+                            @click="removeDraftItem(idx)"
+                            class="font-semibold text-rose-600 hover:underline"
+                          >
+                            ตัดรายการออก
                           </button>
                         </div>
                       </div>
@@ -1366,11 +1417,20 @@ onMounted(async () => {
                 {{ confirmError }}
               </div>
 
-              <div class="mt-4 flex gap-2">
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button
+                  v-if="activeInboxMessage?.status === 'PENDING'"
+                  @click="handleCancelInboxChat"
+                  class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  title="ลูกค้าไม่รับสินค้า / ปิดแชทนี้โดยไม่ออกบิล"
+                >
+                  ลูกค้าไม่รับ / ปิดแชท
+                </button>
+
                 <button
                   @click="handleCopyDraftForLine"
                   :disabled="draftOrder.items.length === 0"
-                  class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <Copy class="h-3.5 w-3.5 text-slate-500" />
                   {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกส่ง LINE' }}
