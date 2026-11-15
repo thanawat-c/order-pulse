@@ -204,6 +204,13 @@ export const api = {
     return res.message
   },
 
+  async reopenInboxMessage(id: number): Promise<ChatMessage> {
+    const res = await request<{ message: ChatMessage }>(`/inbox/${id}/reopen`, {
+      method: 'POST',
+    })
+    return res.message
+  },
+
   async sendWebhookMessage(payload: {
     sender_name?: string
     channel?: string

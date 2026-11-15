@@ -112,6 +112,20 @@ const selectedInvoiceOrder = ref<Order | null>(null)
 const copiedDraftLine = ref(false)
 const pickerSearch = ref('')
 const mappingUnmatchedText = ref('')
+const movementSearchQuery = ref('')
+
+const filteredMovements = computed(() => {
+  const list = stats.value?.recent_movements || []
+  const q = movementSearchQuery.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter(
+    (m) =>
+      m.product_name.toLowerCase().includes(q) ||
+      m.sku.toLowerCase().includes(q) ||
+      (m.reason && m.reason.toLowerCase().includes(q)) ||
+      (m.reference_id && m.reference_id.toLowerCase().includes(q))
+  )
+})
 
 function cleanUnmatchedKeyword(rawPhrase: string): string {
   return rawPhrase
@@ -366,6 +380,20 @@ async function handleSendFollowUp() {
   await handleParseChat()
 }
 
+async function saveEditedRawChat() {
+  isEditingRawChat.value = false
+  if (activeInboxId.value && rawChatInput.value.trim()) {
+    try {
+      const updated = await api.updateInboxMessage(activeInboxId.value, rawChatInput.value)
+      const idx = inboxMessages.value.findIndex((m) => m.id === activeInboxId.value)
+      if (idx !== -1) inboxMessages.value[idx] = updated
+    } catch {
+      // ignore if demo message not found
+    }
+  }
+  await handleParseChat()
+}
+
 async function handleSendNewChat() {
   if (!newChatText.value.trim()) return
   isSendingWebhook.value = true
@@ -495,6 +523,30 @@ function handleCancelInboxChat() {
         errorBanner.value = err.message || 'ไม่สามารถปิดงานแชทได้'
       }
     },
+  }
+}
+
+async function handleReopenInboxChat() {
+  if (!activeInboxId.value) return
+  try {
+    await api.reopenInboxMessage(activeInboxId.value)
+    await loadAllData()
+    await handleParseChat()
+    successBanner.value = 'เปิดงานแชทกลับมาเป็นสถานะรอออกบิลแล้ว'
+  } catch (err: any) {
+    errorBanner.value = err.message || 'ไม่สามารถเปิดแชทกลับมาได้'
+  }
+}
+
+function openProcessedChatOrder() {
+  if (!activeInboxMessage.value?.order_number) return
+  const matchedOrd = orders.value.find(
+    (o) => o.order_number === activeInboxMessage.value?.order_number
+  )
+  if (matchedOrd) {
+    selectedInvoiceOrder.value = matchedOrd
+  } else {
+    activeTab.value = 'orders'
   }
 }
 
@@ -1043,7 +1095,7 @@ onMounted(async () => {
                     class="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
                   ></textarea>
                   <button
-                    @click="isEditingRawChat = false; handleParseChat()"
+                    @click="saveEditedRawChat"
                     class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                   >
                     อัปเดตรายการในใบสั่งซื้อ
@@ -1437,6 +1489,25 @@ onMounted(async () => {
                 </button>
 
                 <button
+                  v-if="activeInboxMessage?.status === 'PROCESSED'"
+                  @click="openProcessedChatOrder"
+                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                >
+                  <FileText class="h-4 w-4" />
+                  ดูใบกำกับภาษี ({{ activeInboxMessage.order_number }})
+                </button>
+
+                <button
+                  v-else-if="activeInboxMessage?.status === 'CANCELLED'"
+                  @click="handleReopenInboxChat"
+                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
+                >
+                  <RotateCcw class="h-4 w-4" />
+                  เปิดแชทกลับมาออกบิลใหม่
+                </button>
+
+                <button
+                  v-else
                   @click="handleConfirmOrder"
                   :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
                   class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
@@ -1607,18 +1678,28 @@ onMounted(async () => {
 
         <!-- SUB-TAB B: STOCK MOVEMENTS LEDGER -->
         <div v-if="inventorySubTab === 'movements'" class="rounded-xl border border-slate-200 bg-white p-5">
-          <div class="mb-4 flex items-center justify-between gap-2">
+          <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 class="text-base font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก</h2>
+              <h2 class="text-base font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก ({{ filteredMovements.length }})</h2>
               <p class="text-xs text-slate-500">รายการตัดสต็อกจากการยืนยันบิล, รับสต็อกเข้าคลัง, และคืนสต็อกเมื่อยกเลิกบิล</p>
+            </div>
+
+            <div class="relative sm:w-64">
+              <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                v-model="movementSearchQuery"
+                type="text"
+                placeholder="ค้นหาชื่อสินค้า หรือเลขอ้างอิง..."
+                class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              />
             </div>
           </div>
 
           <div
-            v-if="!stats?.recent_movements || stats.recent_movements.length === 0"
+            v-if="filteredMovements.length === 0"
             class="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-400"
           >
-            ยังไม่มีรายการเคลื่อนไหวสต็อก
+            ไม่พบรายการเคลื่อนไหวสต็อก
           </div>
           <div v-else class="overflow-x-auto rounded-lg border border-slate-200">
             <table class="w-full text-left text-sm">
@@ -1633,7 +1714,7 @@ onMounted(async () => {
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr v-for="mov in stats.recent_movements" :key="mov.id" class="hover:bg-slate-50/70">
+                <tr v-for="mov in filteredMovements" :key="mov.id" class="hover:bg-slate-50/70">
                   <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ formatDate(mov.created_at) }}</td>
                   <td class="px-4 py-3 font-medium text-slate-900">{{ mov.product_name }}</td>
                   <td class="px-4 py-3 text-xs text-slate-600">{{ mov.reason || '-' }}</td>
@@ -1865,6 +1946,12 @@ onMounted(async () => {
                   >
                     {{ prod.stock === 0 ? 'หมดสต็อก' : `เหลือ ${prod.stock} ${prod.unit}` }}
                   </span>
+                  <button
+                    @click="openRestockModal(prod)"
+                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    รับสต็อก
+                  </button>
                 </div>
               </div>
             </div>
@@ -1897,6 +1984,12 @@ onMounted(async () => {
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
                     <span class="font-semibold text-slate-900">{{ ord.order_number }}</span>
+                    <span
+                      v-if="ord.status === 'CANCELLED'"
+                      class="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-600"
+                    >
+                      ยกเลิกแล้ว
+                    </span>
                     <span class="truncate text-slate-600">{{ ord.customer_name }}</span>
                   </div>
                   <div class="mt-0.5 text-xs text-slate-400">{{ formatDate(ord.created_at) }}</div>

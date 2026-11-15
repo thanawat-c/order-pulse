@@ -170,6 +170,10 @@ func (h *APIHandler) ConfirmOrder(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "INSUFFICIENT_STOCK"})
 			return
 		}
+		if errors.Is(err, services.ErrChatAlreadyBilled) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "CHAT_ALREADY_BILLED"})
+			return
+		}
 		if errors.Is(err, services.ErrProductNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return
@@ -289,6 +293,20 @@ func (h *APIHandler) CancelInboxMessage(c *gin.Context) {
 		return
 	}
 	msg, err := h.orderService.CancelInboxMessage(uint(idVal))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": msg})
+}
+
+func (h *APIHandler) ReopenInboxMessage(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid inbox message id"})
+		return
+	}
+	msg, err := h.orderService.ReopenInboxMessage(uint(idVal))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

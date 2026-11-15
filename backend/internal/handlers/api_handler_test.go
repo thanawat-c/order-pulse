@@ -274,4 +274,34 @@ func TestLineWebhookAndInboxFlow(t *testing.T) {
 	if inboxResp.Messages[0].Status != "PENDING" {
 		t.Errorf("expected newest inbox message status=PENDING, got %s", inboxResp.Messages[0].Status)
 	}
+
+	targetID := inboxResp.Messages[0].ID
+
+	// 3. PUT /api/v1/inbox/:id -> Update raw chat text (follow-up or edit)
+	wUpdate := httptest.NewRecorder()
+	reqUpdate, _ := http.NewRequest("PUT", fmt.Sprintf("/api/v1/inbox/%d", targetID), bytes.NewReader([]byte(`{"raw_text":"คุณวิชัย สั่งสายแลน cat6 10 เมตร 5 เส้น"}`)))
+	reqUpdate.Header.Set("Content-Type", "application/json")
+	reqUpdate.Header.Set("Authorization", "Bearer "+token)
+	router.ServeHTTP(wUpdate, reqUpdate)
+	if wUpdate.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from PUT /api/v1/inbox/:id, got %d: %s", wUpdate.Code, wUpdate.Body.String())
+	}
+
+	// 4. POST /api/v1/inbox/:id/cancel -> Mark chat as CANCELLED (customer declined)
+	wCancel := httptest.NewRecorder()
+	reqCancel, _ := http.NewRequest("POST", fmt.Sprintf("/api/v1/inbox/%d/cancel", targetID), nil)
+	reqCancel.Header.Set("Authorization", "Bearer "+token)
+	router.ServeHTTP(wCancel, reqCancel)
+	if wCancel.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from POST /api/v1/inbox/:id/cancel, got %d: %s", wCancel.Code, wCancel.Body.String())
+	}
+
+	// 5. POST /api/v1/inbox/:id/reopen -> Reopen CANCELLED chat back to PENDING
+	wReopen := httptest.NewRecorder()
+	reqReopen, _ := http.NewRequest("POST", fmt.Sprintf("/api/v1/inbox/%d/reopen", targetID), nil)
+	reqReopen.Header.Set("Authorization", "Bearer "+token)
+	router.ServeHTTP(wReopen, reqReopen)
+	if wReopen.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from POST /api/v1/inbox/:id/reopen, got %d: %s", wReopen.Code, wReopen.Body.String())
+	}
 }

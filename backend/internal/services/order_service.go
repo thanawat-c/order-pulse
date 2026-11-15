@@ -21,6 +21,7 @@ var (
 	ErrProductNotFound       = errors.New("product not found")
 	ErrOrderNotFound         = errors.New("order not found")
 	ErrOrderAlreadyCancelled = errors.New("order is already cancelled")
+	ErrChatAlreadyBilled     = errors.New("แชทนี้ได้รับการยืนยันออกบิลไปแล้ว")
 )
 
 type ConfirmOrderItemInput struct {
@@ -118,6 +119,10 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 	if sku == "" {
 		sku = fmt.Sprintf("SKU-%s", strings.ToUpper(uuid.NewString()[:6]))
 	}
+	var existingSKU models.Product
+	if err := s.db.Where("UPPER(sku) = ?", sku).First(&existingSKU).Error; err == nil {
+		return nil, fmt.Errorf("รหัสสินค้า %s มีอยู่ในคลังแล้ว", sku)
+	}
 	cat := strings.TrimSpace(in.Category)
 	if cat == "" {
 		cat = "General Supplies"
@@ -130,11 +135,15 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 	if minStock <= 0 {
 		minStock = 5
 	}
+	initialStock := in.Stock
+	if initialStock < 0 {
+		initialStock = 0
+	}
 	aliases := strings.TrimSpace(in.Aliases)
 	if aliases == "" {
 		aliases = strings.ToLower(name)
-	} else {
-		aliases = strings.ToLower(name) + "," + strings.ToLower(aliases)
+	} else if !strings.Contains(strings.ToLower(aliases), strings.ToLower(name)) {
+		aliases = strings.ToLower(name) + ", " + aliases
 	}
 
 	prod := models.Product{
@@ -143,12 +152,33 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 		Category:  cat,
 		Unit:      unit,
 		UnitPrice: in.UnitPrice,
-		Stock:     in.Stock,
+		Stock:     initialStock,
 		MinStock:  minStock,
 		Aliases:   aliases,
 		UpdatedAt: time.Now(),
 	}
-	if err := s.db.Create(&prod).Error; err != nil {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&prod).Error; err != nil {
+			return err
+		}
+		if initialStock > 0 {
+			mv := models.StockMovement{
+				ProductID:    prod.ID,
+				SKU:          prod.SKU,
+				ProductName:  prod.Name,
+				ChangeQty:    initialStock,
+				BalanceAfter: initialStock,
+				Reason:       "รับสต็อกตั้งต้น (เพิ่มสินค้าใหม่)",
+				ReferenceID:  fmt.Sprintf("INIT-%s-%s", time.Now().Format("150405"), strings.ToUpper(uuid.NewString()[:4])),
+				CreatedAt:    time.Now(),
+			}
+			if err := tx.Create(&mv).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return &prod, nil
@@ -177,7 +207,11 @@ func (s *OrderService) UpdateProduct(id uint, in CreateProductInput) (*models.Pr
 	if in.MinStock >= 0 {
 		prod.MinStock = in.MinStock
 	}
-	prod.Aliases = strings.TrimSpace(in.Aliases)
+	aliases := strings.TrimSpace(in.Aliases)
+	if aliases == "" {
+		aliases = strings.ToLower(prod.Name)
+	}
+	prod.Aliases = aliases
 	prod.UpdatedAt = time.Now()
 
 	if err := s.db.Save(&prod).Error; err != nil {
@@ -220,10 +254,24 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 		}
 	}
 
-	// Sort items by ProductID ascending to guarantee deterministic lock acquisition order
-	// and prevent deadlocks under concurrent multi-item transactions.
-	sortedItems := make([]ConfirmOrderItemInput, len(req.Items))
-	copy(sortedItems, req.Items)
+	// Coalesce duplicate ProductIDs and sort ascending by ProductID to guarantee
+	// deterministic lock acquisition order and prevent deadlocks under concurrent multi-item transactions.
+	mergedMap := make(map[uint]ConfirmOrderItemInput, len(req.Items))
+	for _, it := range req.Items {
+		if it.Quantity <= 0 {
+			return nil, false, errors.New("จำนวนสินค้าต้องมากกว่า 0")
+		}
+		if prev, ok := mergedMap[it.ProductID]; ok {
+			prev.Quantity += it.Quantity
+			mergedMap[it.ProductID] = prev
+		} else {
+			mergedMap[it.ProductID] = it
+		}
+	}
+	sortedItems := make([]ConfirmOrderItemInput, 0, len(mergedMap))
+	for _, it := range mergedMap {
+		sortedItems = append(sortedItems, it)
+	}
 	sort.SliceStable(sortedItems, func(i, j int) bool {
 		return sortedItems[i].ProductID < sortedItems[j].ProductID
 	})
@@ -236,6 +284,16 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 		if err := tx.Preload("Items").Where("idempotency_key = ?", idemKey).First(&existingInTx).Error; err == nil {
 			confirmedOrder = existingInTx
 			return nil
+		}
+
+		// Guard against double-billing an already PROCESSED chat message
+		if req.InboxMessageID > 0 {
+			var inboxMsg models.ChatMessage
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&inboxMsg, req.InboxMessageID).Error; err == nil {
+				if inboxMsg.Status == "PROCESSED" && inboxMsg.OrderNumber != "" {
+					return fmt.Errorf("%w (%s)", ErrChatAlreadyBilled, inboxMsg.OrderNumber)
+				}
+			}
 		}
 
 		var orderItems []models.OrderItem
@@ -399,7 +457,7 @@ func (s *OrderService) AdjustProductStock(productID uint, addQty int, reason str
 			ChangeQty:    addQty,
 			BalanceAfter: newStock,
 			Reason:       reason,
-			ReferenceID:  fmt.Sprintf("ADJ-%s", time.Now().Format("150405")),
+			ReferenceID:  fmt.Sprintf("ADJ-%s-%s", time.Now().Format("150405"), strings.ToUpper(uuid.NewString()[:4])),
 			CreatedAt:    time.Now(),
 		}
 		return tx.Create(&mv).Error
@@ -596,7 +654,25 @@ func (s *OrderService) CancelInboxMessage(id uint) (*models.ChatMessage, error) 
 	if err := s.db.First(&msg, id).Error; err != nil {
 		return nil, errors.New("ไม่พบข้อความแชท")
 	}
+	if msg.Status == "PROCESSED" {
+		return nil, errors.New("แชทนี้ยืนยันออกบิลไปแล้ว กรุณายกเลิกที่ใบสั่งซื้อแทน")
+	}
 	msg.Status = "CANCELLED"
+	if err := s.db.Save(&msg).Error; err != nil {
+		return nil, err
+	}
+	return &msg, nil
+}
+
+func (s *OrderService) ReopenInboxMessage(id uint) (*models.ChatMessage, error) {
+	var msg models.ChatMessage
+	if err := s.db.First(&msg, id).Error; err != nil {
+		return nil, errors.New("ไม่พบข้อความแชท")
+	}
+	if msg.Status == "PROCESSED" {
+		return nil, errors.New("แชทนี้ยืนยันออกบิลไปแล้ว")
+	}
+	msg.Status = "PENDING"
 	if err := s.db.Save(&msg).Error; err != nil {
 		return nil, err
 	}
@@ -639,6 +715,6 @@ func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
 	// Each automated B2B chat order saves ~7 minutes of manual SKU lookup & ERP entry
 	stats.EstimatedMinutesSaved = stats.TotalOrders * 7
 
-	s.db.Order("created_at DESC, id DESC").Limit(10).Find(&stats.RecentMovements)
+	s.db.Order("created_at DESC, id DESC").Limit(50).Find(&stats.RecentMovements)
 	return stats, nil
 }

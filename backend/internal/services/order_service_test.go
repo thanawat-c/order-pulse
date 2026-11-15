@@ -217,3 +217,143 @@ func TestCancelOrder_ReversesStockAndPreventsDoubleCancel(t *testing.T) {
 		t.Errorf("expected ErrOrderAlreadyCancelled on second cancel, got %v", err)
 	}
 }
+
+func TestReceiveWebhookMessage_MergesIntoExistingPendingChat(t *testing.T) {
+	svc := setupTestService(t)
+
+	// First LINE message from customer creates a PENDING chat
+	msg1, err := svc.ReceiveWebhookMessage("คุณกิตติ (บจก. สยามซัพพลาย)", "LINE OA", "สั่งสายแลน cat6 10 เมตร 2 เส้น")
+	if err != nil {
+		t.Fatalf("ReceiveWebhookMessage 1 failed: %v", err)
+	}
+
+	// Second follow-up LINE message from the SAME customer while chat is still PENDING must merge into msg1
+	msg2, err := svc.ReceiveWebhookMessage("คุณกิตติ (บจก. สยามซัพพลาย)", "LINE OA", "เพิ่มหัวแลน rj45 1 แพ็คครับ")
+	if err != nil {
+		t.Fatalf("ReceiveWebhookMessage 2 failed: %v", err)
+	}
+
+	if msg1.ID != msg2.ID {
+		t.Fatalf("expected follow-up LINE message to merge into same PENDING chat ID %d, got new ID %d", msg1.ID, msg2.ID)
+	}
+
+	parsed, err := svc.ParseChatOrder(msg2.RawText)
+	if err != nil {
+		t.Fatalf("ParseChatOrder failed on merged chat: %v", err)
+	}
+	if len(parsed.Items) != 2 {
+		t.Fatalf("expected 2 items in merged order, got %d", len(parsed.Items))
+	}
+}
+
+func TestParseChatOrder_FollowUpCancellationAndNoSubstitute(t *testing.T) {
+	svc := setupTestService(t)
+
+	// 1. "ถ้าไม่มีไม่เอา" on an out-of-stock item should suppress substitute_product
+	rawNoSub := "สั่งกระดาษ A4 Double A 3 กล่อง ถ้าไม่มีไม่เอา"
+	res1, err := svc.ParseChatOrder(rawNoSub)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(res1.Items) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(res1.Items))
+	}
+	if res1.Items[0].SubstituteProduct != nil {
+		t.Errorf("expected SubstituteProduct to be nil when customer specifies 'ถ้าไม่มีไม่เอา', got %+v", res1.Items[0].SubstituteProduct)
+	}
+
+	// 2. Follow-up cancellation line ("งั้นไม่เอา Double A แล้วครับ") removes the item from the order
+	rawCancelFollowUp := "สั่งกระดาษ A4 Double A 3 กล่อง\nสายแลน cat6 10 เมตร 2 เส้น\n- งั้นไม่เอา Double A แล้วครับ"
+	res2, err := svc.ParseChatOrder(rawCancelFollowUp)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(res2.Items) != 1 || res2.Items[0].MatchedProduct.SKU != "NET-CAT6-10M" {
+		t.Fatalf("expected only NET-CAT6-10M remaining after follow-up cancellation, got %+v", res2.Items)
+	}
+}
+
+func TestConfirmOrder_PreventsDoubleBillingProcessedInboxChat(t *testing.T) {
+	svc := setupTestService(t)
+
+	msg, err := svc.ReceiveWebhookMessage("คุณสมศรี", "LINE OA", "สั่งสายแลน cat6 10 เมตร 1 เส้น")
+	if err != nil {
+		t.Fatalf("failed to create webhook msg: %v", err)
+	}
+	products, _ := svc.GetProducts("NET-CAT6-10M", "")
+
+	// First confirmation marks msg.ID as PROCESSED
+	_, _, err = svc.ConfirmOrder(services.ConfirmOrderRequest{
+		IdempotencyKey: "chat-bill-1",
+		InboxMessageID: msg.ID,
+		CustomerName:   "คุณสมศรี",
+		Items: []services.ConfirmOrderItemInput{
+			{ProductID: products[0].ID, Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("first confirm failed: %v", err)
+	}
+
+	// Second confirmation with a DIFFERENT IdempotencyKey but the SAME InboxMessageID must be rejected
+	_, _, err = svc.ConfirmOrder(services.ConfirmOrderRequest{
+		IdempotencyKey: "chat-bill-2",
+		InboxMessageID: msg.ID,
+		CustomerName:   "คุณสมศรี",
+		Items: []services.ConfirmOrderItemInput{
+			{ProductID: products[0].ID, Quantity: 1},
+		},
+	})
+	if err == nil {
+		t.Fatalf("expected error when attempting to double-bill an already PROCESSED chat")
+	}
+}
+
+func TestCreateProductAndRestock_LogsStockMovements(t *testing.T) {
+	svc := setupTestService(t)
+
+	prod, err := svc.CreateProduct(services.CreateProductInput{
+		SKU:       "TEST-MOUSEPAD-01",
+		Name:      "แผ่นรองเมาส์เพื่อสุขภาพ",
+		Category:  "Office Supplies",
+		Unit:      "อัน",
+		UnitPrice: 150,
+		Stock:     25,
+		MinStock:  5,
+		Aliases:   "แผ่นรองเมาส์, รองเม้า",
+	})
+	if err != nil {
+		t.Fatalf("CreateProduct failed: %v", err)
+	}
+
+	// Duplicate SKU must be rejected
+	_, err = svc.CreateProduct(services.CreateProductInput{
+		SKU:       "TEST-MOUSEPAD-01",
+		Name:      "สินค้าซ้ำ",
+		UnitPrice: 100,
+	})
+	if err == nil {
+		t.Fatalf("expected error when creating product with duplicate SKU")
+	}
+
+	// Restock twice in same second -> ReferenceIDs must be unique
+	_, err = svc.AdjustProductStock(prod.ID, 10, "Lot A")
+	if err != nil {
+		t.Fatalf("AdjustProductStock 1 failed: %v", err)
+	}
+	_, err = svc.AdjustProductStock(prod.ID, 5, "Lot B")
+	if err != nil {
+		t.Fatalf("AdjustProductStock 2 failed: %v", err)
+	}
+
+	stats, err := svc.GetDashboardStats()
+	if err != nil {
+		t.Fatalf("GetDashboardStats failed: %v", err)
+	}
+	if len(stats.RecentMovements) < 3 {
+		t.Fatalf("expected at least 3 stock movements, got %d", len(stats.RecentMovements))
+	}
+	if stats.RecentMovements[0].ReferenceID == stats.RecentMovements[1].ReferenceID {
+		t.Errorf("expected unique ReferenceIDs for consecutive restocks, got identical %s", stats.RecentMovements[0].ReferenceID)
+	}
+}
