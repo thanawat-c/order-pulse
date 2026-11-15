@@ -189,6 +189,14 @@ export const api = {
     return res.messages || []
   },
 
+  async updateInboxMessage(id: number, rawText: string): Promise<ChatMessage> {
+    const res = await request<{ message: ChatMessage }>(`/inbox/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ raw_text: rawText }),
+    })
+    return res.message
+  },
+
   async sendWebhookMessage(payload: {
     sender_name?: string
     channel?: string

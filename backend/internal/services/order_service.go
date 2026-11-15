@@ -549,6 +549,19 @@ func (s *OrderService) ReceiveWebhookMessage(senderName, channel, rawText string
 		channel = "LINE OA"
 	}
 
+	// If the same customer already has an open PENDING chat (not yet billed into an order),
+	// append the follow-up message to the existing chat thread so it stays in the SAME order.
+	var existingPending models.ChatMessage
+	if err := s.db.Where("LOWER(sender_name) = LOWER(?) AND status = ?", senderName, "PENDING").
+		Order("created_at DESC, id DESC").
+		First(&existingPending).Error; err == nil {
+		existingPending.RawText = strings.TrimSpace(existingPending.RawText) + "\n" + rawText
+		if err := s.db.Save(&existingPending).Error; err != nil {
+			return nil, err
+		}
+		return &existingPending, nil
+	}
+
 	msg := models.ChatMessage{
 		SenderName: senderName,
 		Channel:    channel,
@@ -557,6 +570,22 @@ func (s *OrderService) ReceiveWebhookMessage(senderName, channel, rawText string
 		CreatedAt:  time.Now(),
 	}
 	if err := s.db.Create(&msg).Error; err != nil {
+		return nil, err
+	}
+	return &msg, nil
+}
+
+func (s *OrderService) UpdateInboxMessage(id uint, rawText string) (*models.ChatMessage, error) {
+	rawText = strings.TrimSpace(rawText)
+	if rawText == "" {
+		return nil, errors.New("ข้อความแชทว่างเปล่า")
+	}
+	var msg models.ChatMessage
+	if err := s.db.First(&msg, id).Error; err != nil {
+		return nil, errors.New("ไม่พบข้อความแชท")
+	}
+	msg.RawText = rawText
+	if err := s.db.Save(&msg).Error; err != nil {
 		return nil, err
 	}
 	return &msg, nil

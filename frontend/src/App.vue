@@ -111,6 +111,20 @@ const currentIdempotencyKey = ref('')
 const selectedInvoiceOrder = ref<Order | null>(null)
 const copiedDraftLine = ref(false)
 const pickerSearch = ref('')
+const mappingUnmatchedText = ref('')
+
+function cleanUnmatchedKeyword(rawPhrase: string): string {
+  return rawPhrase
+    .replace(/^(อยากได้|เอา|สั่ง|ขอ|รับ|เพิ่ม)\s*/i, '')
+    .replace(/\s*\d+\s*(อัน|ชิ้น|กล่อง|แพ็ค|แพค|รีม|ม้วน|เส้น|ตัว|ตลับ|ชุด|แกลลอน|ขวด|ใบ|แผ่น|ลัง|ห่อ)?\s*(ด้วยครับ|ด้วยค่ะ|ครับ|ค่ะ)?$/i, '')
+    .trim()
+}
+
+function openMapUnmatchedPicker(rawPhrase: string) {
+  mappingUnmatchedText.value = rawPhrase
+  pickerSearch.value = ''
+  showAddItemPicker.value = true
+}
 
 const pickerFilteredProducts = computed(() => {
   const q = pickerSearch.value.trim().toLowerCase()
@@ -126,9 +140,9 @@ const pickerFilteredProducts = computed(() => {
 function openCreateProductModal(rawPhrase = '') {
   editingProduct.value = null
   if (rawPhrase) {
-    const cleaned = rawPhrase.replace(/^(อยากได้|เอา|สั่ง|ขอ|รับ)\s*/, '').trim()
+    const cleaned = cleanUnmatchedKeyword(rawPhrase)
     initialModalProdName.value = cleaned || rawPhrase
-    initialModalProdAliases.value = rawPhrase
+    initialModalProdAliases.value = cleaned || rawPhrase
   } else {
     initialModalProdName.value = ''
     initialModalProdAliases.value = ''
@@ -340,6 +354,15 @@ async function handleSendFollowUp() {
     ? `${rawChatInput.value.trim()}\n- ${added}`
     : added
   followUpText.value = ''
+  if (activeInboxId.value) {
+    try {
+      const updated = await api.updateInboxMessage(activeInboxId.value, rawChatInput.value)
+      const idx = inboxMessages.value.findIndex((m) => m.id === activeInboxId.value)
+      if (idx !== -1) inboxMessages.value[idx] = updated
+    } catch {
+      // ignore if demo message not found
+    }
+  }
   await handleParseChat()
 }
 
@@ -444,8 +467,43 @@ function removeDraftItem(index: number) {
   recalculateDraftTotals()
 }
 
-function selectProductFromPicker(prod: Product) {
+async function selectProductFromPicker(prod: Product) {
   if (!draftOrder.value) return
+
+  // Case 1: Admin clicked "เทียบสินค้าเดิม" on an unmatched phrase -> save alias to product & re-parse in the SAME order!
+  if (mappingUnmatchedText.value) {
+    const rawPhrase = mappingUnmatchedText.value
+    const keyword = cleanUnmatchedKeyword(rawPhrase) || rawPhrase.trim()
+    mappingUnmatchedText.value = ''
+    pickerSearch.value = ''
+    showAddItemPicker.value = false
+
+    const existingAliases = prod.aliases
+      ? prod.aliases.split(',').map((s) => s.trim()).filter(Boolean)
+      : []
+    if (keyword && !existingAliases.some((a) => a.toLowerCase() === keyword.toLowerCase())) {
+      existingAliases.push(keyword)
+      try {
+        await api.updateProduct(prod.id, {
+          sku: prod.sku,
+          name: prod.name,
+          category: prod.category,
+          unit: prod.unit,
+          unit_price: prod.unit_price,
+          min_stock: prod.min_stock,
+          aliases: existingAliases.join(', '),
+        })
+        await loadAllData()
+        await handleParseChat()
+        successBanner.value = `ผูกคำค้น "${keyword}" เข้ากับ "${prod.name}" ในบิลนี้เรียบร้อยแล้ว`
+        return
+      } catch {
+        // Fallback to manual add in current order if update fails
+      }
+    }
+  }
+
+  // Case 2: Normal "+ เพิ่มสินค้า" into current order
   const existing = draftOrder.value.items.find((i) => i.matched_product.id === prod.id)
   if (existing) {
     existing.requested_qty += 1
@@ -1112,7 +1170,7 @@ onMounted(async () => {
                     รายการสินค้า ({{ draftOrder.items.length }})
                   </span>
                   <button
-                    @click="showAddItemPicker = !showAddItemPicker"
+                    @click="mappingUnmatchedText = ''; showAddItemPicker = !showAddItemPicker"
                     class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <Plus class="h-3.5 w-3.5" />
@@ -1180,7 +1238,7 @@ onMounted(async () => {
                   </span>
                   <div class="flex items-center gap-1.5">
                     <button
-                      @click="showAddItemPicker = true"
+                      @click="openMapUnmatchedPicker(draftOrder.unmatched_items[0])"
                       class="rounded border border-amber-300 bg-white px-2 py-1 font-medium text-amber-900 hover:bg-amber-100"
                     >
                       เทียบสินค้าเดิม

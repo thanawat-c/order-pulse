@@ -73,6 +73,7 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.POST("/orders/:id/cancel", handler.CancelOrder)
 
 			protected.GET("/inbox", handler.GetInboxMessages)
+			protected.PUT("/inbox/:id", handler.UpdateInboxMessage)
 		}
 	}
 
