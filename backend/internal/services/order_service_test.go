@@ -357,3 +357,74 @@ func TestCreateProductAndRestock_LogsStockMovements(t *testing.T) {
 		t.Errorf("expected unique ReferenceIDs for consecutive restocks, got identical %s", stats.RecentMovements[0].ReferenceID)
 	}
 }
+
+func TestParseChatOrder_ThaiNumeralsWordsAndTypos(t *testing.T) {
+	svc := setupTestService(t)
+
+	// Test Thai words ("สอง", "ห้า"), Thai digits ("๓"), and spelling typos ("สายเเลน", "ปลั้กพ่วง", "แอลกอฮอล")
+	raw := "สั่ง สายเเลน cat6 สอง เส้น กับ ปลั้กพ่วง ๓ อัน และ แอลกอฮอล ห้า แกลลอน"
+	res, err := svc.ParseChatOrder(raw)
+	if err != nil {
+		t.Fatalf("ParseChatOrder failed: %v", err)
+	}
+	if len(res.Items) != 3 {
+		t.Fatalf("expected 3 matched items from Thai words/numerals/typos, got %d (%+v)", len(res.Items), res.UnmatchedItems)
+	}
+
+	qtyBySKU := make(map[string]int)
+	for _, it := range res.Items {
+		qtyBySKU[it.MatchedProduct.SKU] = it.RequestedQty
+	}
+	if qtyBySKU["NET-CAT6-10M"] != 2 {
+		t.Errorf("expected NET-CAT6-10M qty=2 ('สอง'), got %d", qtyBySKU["NET-CAT6-10M"])
+	}
+	if qtyBySKU["PWR-SURGE-5M"] != 3 {
+		t.Errorf("expected PWR-SURGE-5M qty=3 ('๓'), got %d", qtyBySKU["PWR-SURGE-5M"])
+	}
+	if qtyBySKU["CLEAN-ALC-5L"] != 5 {
+		t.Errorf("expected CLEAN-ALC-5L qty=5 ('ห้า'), got %d", qtyBySKU["CLEAN-ALC-5L"])
+	}
+}
+
+func TestCancelCustomerLatestOrderOrChat_FromLine(t *testing.T) {
+	svc := setupTestService(t)
+
+	// 1. Customer sends an order on LINE -> Admin confirms it -> Customer taps "ขอยกเลิกคำสั่งซื้อ" on LINE
+	msg, err := svc.ReceiveWebhookMessageWithUser("Kan", "Utestlineuser01", "LINE OA", "สั่งสายแลน cat6 สอง เส้น")
+	if err != nil {
+		t.Fatalf("ReceiveWebhookMessageWithUser failed: %v", err)
+	}
+
+	products, _ := svc.GetProducts("NET-CAT6-10M", "")
+	initialStock := products[0].Stock
+
+	ord, _, err := svc.ConfirmOrder(services.ConfirmOrderRequest{
+		IdempotencyKey: "line-cancel-test-01",
+		InboxMessageID: msg.ID,
+		CustomerName:   "Kan",
+		Items: []services.ConfirmOrderItemInput{
+			{ProductID: products[0].ID, Quantity: 2},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ConfirmOrder failed: %v", err)
+	}
+
+	reply, err := svc.CancelCustomerLatestOrderOrChat("Kan", "Utestlineuser01")
+	if err != nil {
+		t.Fatalf("CancelCustomerLatestOrderOrChat failed: %v", err)
+	}
+	if reply == "" {
+		t.Errorf("expected non-empty reply message")
+	}
+
+	// Verify order is CANCELLED and stock is restored to initialStock
+	updatedOrd, _ := svc.GetOrderByID(ord.ID)
+	if updatedOrd.Status != "CANCELLED" {
+		t.Errorf("expected order status CANCELLED after customer LINE cancel, got %s", updatedOrd.Status)
+	}
+	afterProds, _ := svc.GetProducts("NET-CAT6-10M", "")
+	if afterProds[0].Stock != initialStock {
+		t.Errorf("expected stock restored to %d, got %d", initialStock, afterProds[0].Stock)
+	}
+}

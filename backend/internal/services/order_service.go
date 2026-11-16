@@ -429,7 +429,7 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 		var linkedMsg models.ChatMessage
 		if err := s.db.First(&linkedMsg, req.InboxMessageID).Error; err == nil && linkedMsg.LineUserID != "" {
 			go func(uid string, ord models.Order) {
-				_ = SendLinePushMessage(uid, FormatLineConfirmedOrderPush(&ord))
+				_ = SendLinePushMessage(uid, FormatLineConfirmedOrderPush(&ord), true)
 			}(linkedMsg.LineUserID, confirmedOrder)
 		}
 	}
@@ -576,12 +576,14 @@ func (s *OrderService) CancelOrder(orderID uint, reason string) (*models.Order, 
 		return nil, err
 	}
 
-	// Notify customer on LINE if the cancelled order was linked to a LINE userId
-	var linkedMsg models.ChatMessage
-	if err := s.db.Where("LOWER(sender_name) = LOWER(?)", cancelledOrder.CustomerName).Order("id DESC").First(&linkedMsg).Error; err == nil && linkedMsg.LineUserID != "" {
-		go func(uid string, ord models.Order, rsn string) {
-			_ = SendLinePushMessage(uid, FormatLineCancelledOrderPush(&ord, rsn))
-		}(linkedMsg.LineUserID, cancelledOrder, reason)
+	// Notify customer on LINE if the admin cancelled the order from the web UI
+	if !strings.Contains(reason, "ผ่าน LINE OA") {
+		var linkedMsg models.ChatMessage
+		if err := s.db.Where("LOWER(sender_name) = LOWER(?)", cancelledOrder.CustomerName).Order("id DESC").First(&linkedMsg).Error; err == nil && linkedMsg.LineUserID != "" {
+			go func(uid string, ord models.Order, rsn string) {
+				_ = SendLinePushMessage(uid, FormatLineCancelledOrderPush(&ord, rsn))
+			}(linkedMsg.LineUserID, cancelledOrder, reason)
+		}
 	}
 
 	return &cancelledOrder, nil
@@ -709,6 +711,50 @@ func (s *OrderService) ReopenInboxMessage(id uint) (*models.ChatMessage, error) 
 		return nil, err
 	}
 	return &msg, nil
+}
+
+// CancelCustomerLatestOrderOrChat handles a customer tapping "❌ ขอยกเลิกคำสั่งซื้อ" or typing "ขอยกเลิก" on LINE.
+// 1. If they have an open PENDING chat, it marks it CANCELLED.
+// 2. If their latest chat was already PROCESSED into a CONFIRMED order, it cancels the order and restores stock.
+func (s *OrderService) CancelCustomerLatestOrderOrChat(senderName, lineUserID string) (string, error) {
+	senderName = strings.TrimSpace(senderName)
+	lineUserID = strings.TrimSpace(lineUserID)
+
+	// 1. Check for an active PENDING chat from this customer first
+	var pendingMsg models.ChatMessage
+	qPending := s.db.Where("status = ?", "PENDING")
+	if lineUserID != "" {
+		qPending = qPending.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qPending = qPending.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qPending.Order("created_at DESC, id DESC").First(&pendingMsg).Error; err == nil {
+		pendingMsg.Status = "CANCELLED"
+		_ = s.db.Save(&pendingMsg).Error
+		return "✅ ยกเลิกรายการคำสั่งซื้อที่รอดำเนินการให้เรียบร้อยแล้วครับ\nหากต้องการสั่งสินค้าใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ 🙏", nil
+	}
+
+	// 2. Otherwise check if their latest PROCESSED chat has a CONFIRMED order and cancel + restore stock
+	var processedMsg models.ChatMessage
+	qProc := s.db.Where("status = ? AND order_number <> ''", "PROCESSED")
+	if lineUserID != "" {
+		qProc = qProc.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qProc = qProc.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qProc.Order("created_at DESC, id DESC").First(&processedMsg).Error; err == nil {
+		var ord models.Order
+		if err := s.db.Where("order_number = ? AND status = ?", processedMsg.OrderNumber, "CONFIRMED").First(&ord).Error; err == nil {
+			cancelledOrd, err := s.CancelOrder(ord.ID, "ลูกค้าขอยกเลิกคำสั่งซื้อผ่าน LINE OA")
+			if err == nil {
+				processedMsg.Status = "CANCELLED"
+				_ = s.db.Save(&processedMsg).Error
+				return fmt.Sprintf("✅ ยกเลิกใบสั่งซื้อ %s และคืนสต็อกสินค้าเรียบร้อยแล้วครับ\nหากต้องการสั่งซื้อใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ 🙏", cancelledOrd.OrderNumber), nil
+			}
+		}
+	}
+
+	return "ไม่พบรายการคำสั่งซื้อที่ค้างอยู่ของท่านในขณะนี้ครับ หากต้องการสั่งซื้อสินค้าสามารถพิมพ์รายการส่งมาได้เลยครับ", nil
 }
 
 func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {

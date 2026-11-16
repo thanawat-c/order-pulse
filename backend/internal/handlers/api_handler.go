@@ -411,13 +411,24 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 						sender = "LINE User (" + uid + ")"
 					}
 				}
+				// Check if customer tapped "❌ ขอยกเลิกคำสั่งซื้อ" Quick Reply button or typed whole-order cancel on LINE
+				if services.IsCustomerWholeOrderCancelText(ev.Message.Text) {
+					replyText, _ := h.orderService.CancelCustomerLatestOrderOrChat(sender, ev.Source.UserID)
+					if ev.ReplyToken != "" {
+						go func(replyTok, msgText string) {
+							_ = services.SendLineReplyMessage(replyTok, msgText, false)
+						}(ev.ReplyToken, replyText)
+					}
+					continue
+				}
+
 				msg, err := h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", ev.Message.Text)
 				if err == nil {
 					saved = append(saved, msg)
 					if ev.ReplyToken != "" {
 						go func(replyTok, fullRawText string) {
 							draft, _ := h.orderService.ParseChatOrder(fullRawText)
-							_ = services.SendLineReplyMessage(replyTok, services.FormatLineDraftReply(draft))
+							_ = services.SendLineReplyMessage(replyTok, services.FormatLineDraftReply(draft), true)
 						}(ev.ReplyToken, msg.RawText)
 					}
 				}

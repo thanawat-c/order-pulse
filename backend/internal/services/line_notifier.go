@@ -18,21 +18,48 @@ func getLineAccessToken() string {
 	return strings.TrimSpace(os.Getenv("LINE_CHANNEL_ACCESS_TOKEN"))
 }
 
-// SendLineReplyMessage sends an immediate reply to a LINE webhook event using its replyToken.
-func SendLineReplyMessage(replyToken, text string) error {
+func defaultLineQuickReply(includeCancel bool) map[string]any {
+	if !includeCancel {
+		return nil
+	}
+	return map[string]any{
+		"items": []map[string]any{
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "❌ ขอยกเลิกคำสั่งซื้อ",
+					"text":  "ขอยกเลิกคำสั่งซื้อ",
+				},
+			},
+		},
+	}
+}
+
+// SendLineReplyMessage sends an immediate reply to a LINE webhook event using its replyToken,
+// attaching a Quick Reply button so the customer can cancel with 1 tap on LINE.
+func SendLineReplyMessage(replyToken, text string, withCancelButton ...bool) error {
 	token := getLineAccessToken()
 	if token == "" || strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
 		return nil
 	}
 
+	showCancel := true
+	if len(withCancelButton) > 0 {
+		showCancel = withCancelButton[0]
+	}
+
+	msgObj := map[string]any{
+		"type": "text",
+		"text": text,
+	}
+	if qr := defaultLineQuickReply(showCancel); qr != nil {
+		msgObj["quickReply"] = qr
+	}
+
 	payload := map[string]any{
 		"replyToken": replyToken,
-		"messages": []map[string]string{
-			{
-				"type": "text",
-				"text": text,
-			},
-		},
+		"messages":   []map[string]any{msgObj},
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequest("POST", "https://api.line.me/v2/bot/message/reply", bytes.NewReader(body))
@@ -51,20 +78,28 @@ func SendLineReplyMessage(replyToken, text string) error {
 }
 
 // SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
-func SendLinePushMessage(lineUserID, text string) error {
+func SendLinePushMessage(lineUserID, text string, withCancelButton ...bool) error {
 	token := getLineAccessToken()
 	if token == "" || strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
 		return nil
 	}
 
+	showCancel := false
+	if len(withCancelButton) > 0 {
+		showCancel = withCancelButton[0]
+	}
+
+	msgObj := map[string]any{
+		"type": "text",
+		"text": text,
+	}
+	if qr := defaultLineQuickReply(showCancel); qr != nil {
+		msgObj["quickReply"] = qr
+	}
+
 	payload := map[string]any{
-		"to": lineUserID,
-		"messages": []map[string]string{
-			{
-				"type": "text",
-				"text": text,
-			},
-		},
+		"to":       lineUserID,
+		"messages": []map[string]any{msgObj},
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequest("POST", "https://api.line.me/v2/bot/message/push", bytes.NewReader(body))
@@ -80,6 +115,37 @@ func SendLinePushMessage(lineUserID, text string) error {
 	}
 	defer resp.Body.Close()
 	return nil
+}
+
+// IsCustomerWholeOrderCancelText detects when a customer taps the Quick Reply cancel button
+// or types a message to cancel their entire order on LINE (e.g. "ขอยกเลิกคำสั่งซื้อ", "ยกเลิกออเดอร์", "ยกเลิกครับ").
+func IsCustomerWholeOrderCancelText(raw string) bool {
+	cleaned := strings.ToLower(strings.TrimSpace(raw))
+	wholeCancelPhrases := []string{
+		"ขอยกเลิกคำสั่งซื้อ",
+		"ยกเลิกคำสั่งซื้อ",
+		"ขอยกเลิกออเดอร์",
+		"ยกเลิกออเดอร์",
+		"ขอยกเลิกบิล",
+		"ยกเลิกบิล",
+		"ยกเลิกทั้งหมด",
+		"ไม่เอาทั้งหมด",
+		"ไม่สั่งแล้ว",
+		"ไม่เอาแล้วครับ",
+		"ไม่เอาแล้วค่ะ",
+		"ขอยกเลิกครับ",
+		"ขอยกเลิกค่ะ",
+		"ยกเลิกครับ",
+		"ยกเลิกค่ะ",
+		"ยกเลิก",
+		"cancel",
+	}
+	for _, p := range wholeCancelPhrases {
+		if cleaned == p || strings.HasPrefix(cleaned, "ขอยกเลิกคำสั่งซื้อ") || strings.HasPrefix(cleaned, "ยกเลิกคำสั่งซื้อ") || strings.HasPrefix(cleaned, "ยกเลิกออเดอร์") || strings.HasPrefix(cleaned, "ยกเลิกบิล") {
+			return true
+		}
+	}
+	return false
 }
 
 func formatMoney(val float64) string {
@@ -177,3 +243,4 @@ func FormatLineCancelledOrderPush(order *models.Order, reason string) string {
 	sb.WriteString("หากต้องการสั่งซื้อรายการใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้เลยครับ")
 	return sb.String()
 }
+

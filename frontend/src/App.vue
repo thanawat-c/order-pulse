@@ -729,20 +729,24 @@ async function pollLiveInbox() {
       return
     }
 
-    // 2. Check if the currently active PENDING chat had follow-up LINE text appended
+    // 2. Check if the currently active chat had follow-up LINE text appended or was cancelled by the customer on LINE
     if (activeInboxId.value) {
       const updatedActive = latest.find((m) => m.id === activeInboxId.value)
       const currentActive = inboxMessages.value.find((m) => m.id === activeInboxId.value)
-      if (
-        updatedActive &&
-        currentActive &&
-        updatedActive.raw_text !== currentActive.raw_text
-      ) {
-        inboxMessages.value = latest
-        rawChatInput.value = updatedActive.raw_text
-        await handleParseChat()
-        successBanner.value = `อัปเดตข้อความเพิ่มเติมจาก ${updatedActive.sender_name} ในบิลนี้แล้ว`
-        return
+      if (updatedActive && currentActive) {
+        if (updatedActive.raw_text !== currentActive.raw_text) {
+          inboxMessages.value = latest
+          rawChatInput.value = updatedActive.raw_text
+          await handleParseChat()
+          successBanner.value = `อัปเดตข้อความเพิ่มเติมจาก ${updatedActive.sender_name} ในบิลนี้แล้ว`
+          return
+        }
+        if (updatedActive.status !== currentActive.status && updatedActive.status === 'CANCELLED') {
+          await loadAllData()
+          if (draftOrder.value) recalculateDraftTotals()
+          successBanner.value = `${updatedActive.sender_name} แจ้งยกเลิกคำสั่งซื้อผ่าน LINE OA แล้ว`
+          return
+        }
       }
     }
 
