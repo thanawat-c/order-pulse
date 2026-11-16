@@ -1518,38 +1518,21 @@ onUnmounted(() => {
                 {{ confirmError }}
               </div>
 
-              <div class="mt-4 flex flex-wrap gap-2">
-                <button
-                  v-if="activeInboxMessage?.status === 'PENDING'"
-                  @click="handleCancelInboxChat"
-                  class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                  title="ลูกค้าไม่รับสินค้า / ปิดแชทนี้โดยไม่ออกบิล"
-                >
-                  ลูกค้าไม่รับ / ปิดแชท
-                </button>
-
-                <button
-                  @click="handleCopyDraftForLine"
-                  :disabled="draftOrder.items.length === 0"
-                  class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <Copy class="h-3.5 w-3.5 text-slate-500" />
-                  {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกส่ง LINE' }}
-                </button>
-
+              <div class="mt-4 space-y-2">
+                <!-- Primary Action Button (Full Width) -->
                 <button
                   v-if="activeInboxMessage?.status === 'PROCESSED'"
                   @click="openProcessedChatOrder"
-                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
                 >
-                  <FileText class="h-4 w-4" />
+                  <Receipt class="h-4 w-4" />
                   ดูใบกำกับภาษี ({{ activeInboxMessage.order_number }})
                 </button>
 
                 <button
                   v-else-if="activeInboxMessage?.status === 'CANCELLED'"
                   @click="handleReopenInboxChat"
-                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
+                  class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
                 >
                   <RotateCcw class="h-4 w-4" />
                   เปิดแชทกลับมาออกบิลใหม่
@@ -1559,7 +1542,7 @@ onUnmounted(() => {
                   v-else
                   @click="handleConfirmOrder"
                   :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
-                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                  class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                 >
                   <CheckCircle2 class="h-4 w-4" />
                   {{
@@ -1570,6 +1553,33 @@ onUnmounted(() => {
                         : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
                   }}
                 </button>
+
+                <!-- Secondary Actions Row (Balanced 2-Column Grid) -->
+                <div
+                  :class="[
+                    'grid gap-2',
+                    activeInboxMessage?.status === 'PENDING' ? 'grid-cols-2' : 'grid-cols-1',
+                  ]"
+                >
+                  <button
+                    @click="handleCopyDraftForLine"
+                    :disabled="draftOrder.items.length === 0"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Copy class="h-3.5 w-3.5 text-slate-500" />
+                    {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกสรุปส่ง LINE' }}
+                  </button>
+
+                  <button
+                    v-if="activeInboxMessage?.status === 'PENDING'"
+                    @click="handleCancelInboxChat"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                    title="ลูกค้าไม่รับสินค้า / ปิดแชทนี้โดยไม่ออกบิล"
+                  >
+                    <X class="h-3.5 w-3.5" />
+                    ลูกค้าไม่รับ / ปิดแชท
+                  </button>
+                </div>
               </div>
             </div>
           </div>

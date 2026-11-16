@@ -422,6 +422,34 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					continue
 				}
 
+				// Handle conversational Quick Reply helper buttons without creating empty/unmatched orders
+				trimmedIn := strings.TrimSpace(ev.Message.Text)
+				if trimmedIn == "ยืนยันรายการตามนี้ครับ" {
+					if ev.ReplyToken != "" {
+						go func(replyTok string) {
+							_ = services.SendLineReplyMessage(replyTok, "🙏 รับทราบการยืนยันรายการครับ เจ้าหน้าที่กำลังออกบิลและตัดสต็อกให้สักครู่ครับ", false)
+						}(ev.ReplyToken)
+					}
+					continue
+				}
+				if trimmedIn == "ต้องการสั่งสินค้าเพิ่มครับ" || trimmedIn == "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ" {
+					if ev.ReplyToken != "" {
+						go func(replyTok string) {
+							_ = services.SendLineReplyMessage(replyTok, "📝 พิมพ์ชื่อสินค้าและจำนวนที่ต้องการส่งมาในแชทนี้ได้เลยครับ (เช่น สายแลน 2 เส้น, กระดาษ A4 3 กล่อง)", false)
+						}(ev.ReplyToken)
+					}
+					continue
+				}
+				if trimmedIn == "ขอใบกำกับภาษีด้วยครับ" {
+					_, _ = h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", trimmedIn)
+					if ev.ReplyToken != "" {
+						go func(replyTok string) {
+							_ = services.SendLineReplyMessage(replyTok, "🧾 บันทึกการขอใบกำกับภาษีเรียบร้อยครับ รบกวนพิมพ์ชื่อบริษัท ที่อยู่ และเลขประจำตัวผู้เสียภาษี 13 หลักแจ้งไว้ได้เลยครับ", true)
+						}(ev.ReplyToken)
+					}
+					continue
+				}
+
 				msg, err := h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", ev.Message.Text)
 				if err == nil {
 					saved = append(saved, msg)

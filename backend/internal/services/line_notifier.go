@@ -18,17 +18,69 @@ func getLineAccessToken() string {
 	return strings.TrimSpace(os.Getenv("LINE_CHANNEL_ACCESS_TOKEN"))
 }
 
-func defaultLineQuickReply(includeCancel bool) map[string]any {
-	if !includeCancel {
-		return nil
-	}
+func draftOrderQuickReply() map[string]any {
 	return map[string]any{
 		"items": []map[string]any{
 			{
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "❌ ขอยกเลิกคำสั่งซื้อ",
+					"label": "✅ ยืนยันตามนี้",
+					"text":  "ยืนยันรายการตามนี้ครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "➕ สั่งสินค้าเพิ่ม",
+					"text":  "ต้องการสั่งสินค้าเพิ่มครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "🧾 ขอใบกำกับภาษี",
+					"text":  "ขอใบกำกับภาษีด้วยครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "❌ ขอยกเลิกออเดอร์",
+					"text":  "ขอยกเลิกคำสั่งซื้อ",
+				},
+			},
+		},
+	}
+}
+
+func confirmedOrderQuickReply() map[string]any {
+	return map[string]any{
+		"items": []map[string]any{
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "📦 สั่งซื้อรอบใหม่",
+					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "🧾 ขอใบกำกับภาษี",
+					"text":  "ขอใบกำกับภาษีด้วยครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "❌ ขอยกเลิกบิลนี้",
 					"text":  "ขอยกเลิกคำสั่งซื้อ",
 				},
 			},
@@ -37,24 +89,24 @@ func defaultLineQuickReply(includeCancel bool) map[string]any {
 }
 
 // SendLineReplyMessage sends an immediate reply to a LINE webhook event using its replyToken,
-// attaching a Quick Reply button so the customer can cancel with 1 tap on LINE.
-func SendLineReplyMessage(replyToken, text string, withCancelButton ...bool) error {
+// attaching balanced Quick Reply action buttons for the customer.
+func SendLineReplyMessage(replyToken, text string, withQuickActions ...bool) error {
 	token := getLineAccessToken()
 	if token == "" || strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
 		return nil
 	}
 
-	showCancel := true
-	if len(withCancelButton) > 0 {
-		showCancel = withCancelButton[0]
+	showActions := true
+	if len(withQuickActions) > 0 {
+		showActions = withQuickActions[0]
 	}
 
 	msgObj := map[string]any{
 		"type": "text",
 		"text": text,
 	}
-	if qr := defaultLineQuickReply(showCancel); qr != nil {
-		msgObj["quickReply"] = qr
+	if showActions {
+		msgObj["quickReply"] = draftOrderQuickReply()
 	}
 
 	payload := map[string]any{
@@ -78,23 +130,23 @@ func SendLineReplyMessage(replyToken, text string, withCancelButton ...bool) err
 }
 
 // SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
-func SendLinePushMessage(lineUserID, text string, withCancelButton ...bool) error {
+func SendLinePushMessage(lineUserID, text string, withQuickActions ...bool) error {
 	token := getLineAccessToken()
 	if token == "" || strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
 		return nil
 	}
 
-	showCancel := false
-	if len(withCancelButton) > 0 {
-		showCancel = withCancelButton[0]
+	showActions := false
+	if len(withQuickActions) > 0 {
+		showActions = withQuickActions[0]
 	}
 
 	msgObj := map[string]any{
 		"type": "text",
 		"text": text,
 	}
-	if qr := defaultLineQuickReply(showCancel); qr != nil {
-		msgObj["quickReply"] = qr
+	if showActions {
+		msgObj["quickReply"] = confirmedOrderQuickReply()
 	}
 
 	payload := map[string]any{
