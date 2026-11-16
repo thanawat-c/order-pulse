@@ -452,45 +452,45 @@ func splitIntoSegments(raw string) []string {
 	return strings.Split(normalized, "\n")
 }
 
-func normalizeThaiTextAndTypos(s string) string {
-	// 1. Replace Thai digits ๐-๙ with Arabic 0-9
-	thaiDigitReplacer := strings.NewReplacer(
+var (
+	silentKaranRegex = regexp.MustCompile(`[ก-ฮ][ิุ]?์`)
+	thaiNumberRegex  = regexp.MustCompile(`((?:หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า)?ร้อย)?((?:ยี่|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า)?สิบ)?(หนึ่ง|เอ็ด|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า)?(\s*โหล)?`)
+)
+
+// normalizeThaiStructure performs general, language-wide script normalization (Thai numerals & double Sara E).
+func normalizeThaiStructure(s string) string {
+	r := strings.NewReplacer(
 		"๐", "0", "๑", "1", "๒", "2", "๓", "3", "๔", "4",
 		"๕", "5", "๖", "6", "๗", "7", "๘", "8", "๙", "9",
-		"เเ", "แ", // Double Sara E -> Sara Ae
+		"เเ", "แ",
 	)
-	out := thaiDigitReplacer.Replace(s)
-
-	// 2. Common phonetic/spelling typos in Thai B2B office & IT orders
-	typoReplacer := strings.NewReplacer(
-		"สายแลนด์", "สายแลน",
-		"สายเเลน", "สายแลน",
-		"หัวเเลน", "หัวแลน",
-		"หัวแลนด์", "หัวแลน",
-		"กระดาด", "กระดาษ",
-		"กะดาษ", "กระดาษ",
-		"ดับเบิลเอ", "ดับเบิ้ลเอ",
-		"ดั๊บเบิ้ลเอ", "ดับเบิ้ลเอ",
-		"ปลั้ก", "ปลั๊ก",
-		"ปลักพ่วง", "ปลั๊กพ่วง",
-		"ปลักไฟ", "ปลั๊กไฟ",
-		"แอลกอฮอ", "แอลกอฮอล์",
-		"แอลกอฮอล", "แอลกอฮอล์",
-		"แอลกอฮอล์์", "แอลกอฮอล์",
-		"หมึกปริ้น", "ตลับหมึก",
-		"หมึกพริ้น", "ตลับหมึก",
-		"โทนเนอ", "โทนเนอร์",
-		"สแกนเนอ", "สแกนเนอร์",
-		"แสกน", "สแกนเนอร์",
-		"บาร์โคด", "บาร์โค้ด",
-		"บาโค้ด", "บาร์โค้ด",
-	)
-	return typoReplacer.Replace(out)
+	return r.Replace(strings.ToLower(s))
 }
 
+// stripThaiToneMarks removes Thai tone marks, Karan, and whitespace for toneless matching.
 func stripThaiToneMarks(s string) string {
+	noKaran := silentKaranRegex.ReplaceAllString(normalizeThaiStructure(s), "")
 	r := strings.NewReplacer("่", "", "้", "", "๊", "", "๋", "", "์", "", "็", "", " ", "")
-	return r.Replace(strings.ToLower(s))
+	return r.Replace(noKaran)
+}
+
+// toThaiPhonetic converts any Thai/English string into a canonical phonetic skeleton (Thai Soundex):
+// 1. Removes silent Karan syllables (e.g. ร์, ล์, ต์, ด์)
+// 2. Strips tone marks (่ ้ ๊ ๋ ็)
+// 3. Collapses homophonous Thai consonant classes (แม่กด/แม่กน/แม่กก/แม่กบ/เสียงส)
+// This scales to ANY new product in the database without hardcoding specific typos.
+func toThaiPhonetic(s string) string {
+	base := stripThaiToneMarks(s)
+	phoneticReplacer := strings.NewReplacer(
+		"รร", "ัน",
+		"ศ", "ส", "ษ", "ส", "ซ", "ส",
+		"ฎ", "ด", "ฏ", "ด", "ฐ", "ด", "ฑ", "ด", "ฒ", "ด", "ต", "ด", "ถ", "ด", "ท", "ด", "ธ", "ด",
+		"ณ", "น", "ญ", "น", "ร", "น", "ล", "น", "ฬ", "น",
+		"ข", "ก", "ฃ", "ก", "ค", "ก", "ฅ", "ก", "ฆ", "ก",
+		"ป", "บ", "พ", "บ", "ฟ", "บ", "ภ", "บ",
+		"ใ", "ไ",
+	)
+	return phoneticReplacer.Replace(base)
 }
 
 func runeEditDistance(a, b string) int {
@@ -533,12 +533,47 @@ func runeEditDistance(a, b string) int {
 	return dp[lb]
 }
 
+// slidingWindowSimilarity computes the best local substring similarity (0.0 - 1.0)
+// of needle inside haystack using a sliding rune window + Levenshtein distance.
+func slidingWindowSimilarity(haystack, needle string) float64 {
+	rh := []rune(haystack)
+	rn := []rune(needle)
+	lh, ln := len(rh), len(rn)
+	if ln == 0 || lh == 0 {
+		return 0
+	}
+	if lh <= ln {
+		dist := runeEditDistance(haystack, needle)
+		return 1.0 - float64(dist)/float64(ln)
+	}
+
+	bestSim := 0.0
+	// Slide window of length ln-1, ln, ln+1 across haystack
+	for winLen := ln - 1; winLen <= ln+1; winLen++ {
+		if winLen < 3 || winLen > lh {
+			continue
+		}
+		for start := 0; start <= lh-winLen; start++ {
+			sub := string(rh[start : start+winLen])
+			dist := runeEditDistance(sub, needle)
+			maxL := ln
+			if winLen > maxL {
+				maxL = winLen
+			}
+			sim := 1.0 - float64(dist)/float64(maxL)
+			if sim > bestSim {
+				bestSim = sim
+			}
+		}
+	}
+	return bestSim
+}
+
 func cleanCoreKeywordForFuzzy(seg string) string {
-	cleaned := normalizeThaiTextAndTypos(strings.ToLower(seg))
-	// Strip prefixes, quantities, units, and polite particles
+	cleaned := normalizeThaiStructure(seg)
 	stripWords := []string{
 		"สั่งซื้อ", "สั่งของ", "อยากได้", "สั่ง", "เอา", "ขอ", "รับ", "เพิ่ม", "จำนวน",
-		"หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า", "สิบ", "ยี่สิบ", "โหล",
+		"หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า", "สิบ", "ยี่สิบ", "เอ็ด", "ร้อย", "โหล",
 		"เส้น", "กล่อง", "แพ็ค", "แพค", "อัน", "เครื่อง", "ตลับ", "แกลลอน", "ม้วน", "รีม", "ชิ้น", "ชุด", "ลัง",
 		"ด้วยครับ", "ด้วยค่ะ", "ครับ", "ค่ะ", "-",
 	}
@@ -550,8 +585,9 @@ func cleanCoreKeywordForFuzzy(seg string) string {
 }
 
 func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[string]models.Product) (*models.Product, float64, string) {
-	lower := normalizeThaiTextAndTypos(strings.ToLower(seg))
+	lower := normalizeThaiStructure(seg)
 	lowerToneless := stripThaiToneMarks(lower)
+	lowerPhonetic := toThaiPhonetic(lower)
 
 	// 1. Check direct SKU mention first
 	for _, p := range catalog {
@@ -561,22 +597,20 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 		}
 	}
 
-	// 2. Check curated semantic rules (ordered by specificity)
+	// 2. Check curated semantic rules (using exact, toneless, and phonetic matching)
 	for _, rule := range semanticRules {
 		matchedCount := 0
-		var matchedKw string
 		for _, kw := range rule.Keywords {
-			kwNorm := normalizeThaiTextAndTypos(strings.ToLower(kw))
-			if strings.Contains(lower, kwNorm) || (utf8.RuneCountInString(kwNorm) >= 4 && strings.Contains(lowerToneless, stripThaiToneMarks(kwNorm))) {
+			kwNorm := normalizeThaiStructure(kw)
+			kwPhonetic := toThaiPhonetic(kwNorm)
+			if strings.Contains(lower, kwNorm) ||
+				(utf8.RuneCountInString(kwNorm) >= 4 && strings.Contains(lowerToneless, stripThaiToneMarks(kwNorm))) ||
+				(utf8.RuneCountInString(kwPhonetic) >= 4 && strings.Contains(lowerPhonetic, kwPhonetic)) {
 				matchedCount++
-				if matchedKw == "" {
-					matchedKw = kw
-				}
 			}
 		}
 		if matchedCount > 0 {
 			if prod, ok := skuMap[rule.SKU]; ok {
-				// Prevent "สายแลน" from matching 305M unless "305" or "ยกกล่อง" is present
 				if rule.SKU == "NET-CAT6-10M" && (strings.Contains(lower, "305") || strings.Contains(lower, "ยกกล่อง")) {
 					continue
 				}
@@ -590,14 +624,17 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 		}
 	}
 
-	// 3. Check product aliases and name tokens (including toneless comparison)
+	// 3. Check product aliases and name tokens (exact, toneless, and phonetic)
 	var bestProd *models.Product
 	bestScore := 0.0
 	bestReason := ""
 
 	for _, p := range catalog {
-		nameLower := normalizeThaiTextAndTypos(strings.ToLower(p.Name))
-		if nameLower != "" && (strings.Contains(lower, nameLower) || strings.Contains(nameLower, lower)) && utf8.RuneCountInString(lower) >= 3 {
+		nameLower := normalizeThaiStructure(p.Name)
+		namePhonetic := toThaiPhonetic(nameLower)
+		if nameLower != "" && utf8.RuneCountInString(lower) >= 3 &&
+			(strings.Contains(lower, nameLower) || strings.Contains(nameLower, lower) ||
+				(utf8.RuneCountInString(namePhonetic) >= 4 && strings.Contains(lowerPhonetic, namePhonetic))) {
 			pCopy := p
 			bestProd = &pCopy
 			bestScore = 0.94
@@ -606,17 +643,19 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 
 		aliases := strings.Split(strings.ToLower(p.Aliases), ",")
 		for _, alias := range aliases {
-			alias = normalizeThaiTextAndTypos(strings.TrimSpace(alias))
+			alias = normalizeThaiStructure(strings.TrimSpace(alias))
 			aliasToneless := stripThaiToneMarks(alias)
+			aliasPhonetic := toThaiPhonetic(alias)
 			if alias != "" && (strings.Contains(lower, alias) ||
 				(utf8.RuneCountInString(lower) >= 3 && strings.Contains(alias, lower)) ||
-				(utf8.RuneCountInString(aliasToneless) >= 4 && strings.Contains(lowerToneless, aliasToneless))) {
+				(utf8.RuneCountInString(aliasToneless) >= 4 && strings.Contains(lowerToneless, aliasToneless)) ||
+				(utf8.RuneCountInString(aliasPhonetic) >= 4 && strings.Contains(lowerPhonetic, aliasPhonetic))) {
 				score := 0.93
 				if score > bestScore {
 					pCopy := p
 					bestProd = &pCopy
 					bestScore = score
-					bestReason = fmt.Sprintf("ตรงกับคำค้นหา '%s' ในคลังคำศัพท์สินค้า", alias)
+					bestReason = fmt.Sprintf("ตรงกับคำพ้องเสียง/คำค้นหา '%s'", alias)
 				}
 			}
 		}
@@ -625,34 +664,37 @@ func matchSegmentToCatalog(seg string, catalog []models.Product, skuMap map[stri
 		return bestProd, bestScore, bestReason
 	}
 
-	// 4. Fuzzy Levenshtein matching for misspellings / typos
+	// 4. Scalable Sliding-Window Phonetic & Character Edit-Distance Matcher across all Catalog Products
 	coreKey := cleanCoreKeywordForFuzzy(seg)
+	corePhonetic := toThaiPhonetic(coreKey)
 	if utf8.RuneCountInString(coreKey) >= 4 {
+		highestSim := 0.0
 		for _, p := range catalog {
 			candidates := strings.Split(strings.ToLower(p.Aliases), ",")
+			candidates = append(candidates, p.Name)
 			for _, rule := range semanticRules {
 				if rule.SKU == p.SKU {
 					candidates = append(candidates, rule.Keywords...)
 				}
 			}
 			for _, cand := range candidates {
-				candKey := stripThaiToneMarks(normalizeThaiTextAndTypos(strings.TrimSpace(cand)))
-				cLen := utf8.RuneCountInString(candKey)
-				kLen := utf8.RuneCountInString(coreKey)
-				if cLen < 4 {
+				candClean := stripThaiToneMarks(cand)
+				candPhonetic := toThaiPhonetic(cand)
+				if utf8.RuneCountInString(candClean) < 4 {
 					continue
 				}
-				dist := runeEditDistance(coreKey, candKey)
-				maxLen := kLen
-				if cLen > maxLen {
-					maxLen = cLen
+				sim1 := slidingWindowSimilarity(coreKey, candClean)
+				sim2 := slidingWindowSimilarity(corePhonetic, candPhonetic)
+				sim := sim1
+				if sim2 > sim {
+					sim = sim2
 				}
-				sim := 1.0 - float64(dist)/float64(maxLen)
-				if sim >= 0.70 && sim > bestScore {
+				if sim >= 0.72 && sim > highestSim {
+					highestSim = sim
 					pCopy := p
 					bestProd = &pCopy
-					bestScore = 0.85
-					bestReason = fmt.Sprintf("จับคู่ใกล้เคียงจากคำสะกดผิด ('%s')", cand)
+					bestScore = 0.86
+					bestReason = fmt.Sprintf("จับคู่ใกล้เคียงเชิงโครงสร้างเสียง/ตัวอักษร ('%s')", strings.TrimSpace(cand))
 				}
 			}
 		}
@@ -682,42 +724,70 @@ func isMetadataSegment(seg string) bool {
 	return false
 }
 
+// convertThaiWordNumbers algorithmically evaluates compositional Thai number phrases (1 - 999 and dozens/โหล)
+// instead of relying on a static lookup table.
 func convertThaiWordNumbers(s string) string {
-	// Order longest phrases first so "ยี่สิบห้า" is replaced before "ห้า"
-	wordPairs := []struct {
-		word string
-		num  string
-	}{
-		{"สามสิบ", " 30 "},
-		{"ยี่สิบห้า", " 25 "},
-		{"ยี่สิบ", " 20 "},
-		{"สิบห้า", " 15 "},
-		{"สิบสอง", " 12 "},
-		{"หนึ่งโหล", " 12 "},
-		{"1 โหล", " 12 "},
-		{"โหล", " 12 "},
-		{"สิบเอ็ด", " 11 "},
-		{"สิบ", " 10 "},
-		{"เก้า", " 9 "},
-		{"แปด", " 8 "},
-		{"เจ็ด", " 7 "},
-		{"หก", " 6 "},
-		{"ห้า", " 5 "},
-		{"สี่", " 4 "},
-		{"สาม", " 3 "},
-		{"สอง", " 2 "},
-		{"หนึ่ง", " 1 "},
+	digitVal := map[string]int{
+		"หนึ่ง": 1, "เอ็ด": 1, "สอง": 2, "ยี่": 2, "สาม": 3,
+		"สี่": 4, "ห้า": 5, "หก": 6, "เจ็ด": 7, "แปด": 8, "เก้า": 9,
 	}
-	out := s
-	for _, wp := range wordPairs {
-		out = strings.ReplaceAll(out, wp.word, wp.num)
-	}
-	return out
+
+	return thaiNumberRegex.ReplaceAllStringFunc(s, func(match string) string {
+		if strings.TrimSpace(match) == "" {
+			return match
+		}
+		sub := thaiNumberRegex.FindStringSubmatch(match)
+		if len(sub) < 5 {
+			return match
+		}
+		hundredsPart := sub[1]
+		tensPart := sub[2]
+		onesPart := sub[3]
+		dozenPart := sub[4]
+
+		if hundredsPart == "" && tensPart == "" && onesPart == "" && dozenPart == "" {
+			return match
+		}
+
+		total := 0
+		if hundredsPart != "" {
+			prefix := strings.TrimSuffix(hundredsPart, "ร้อย")
+			if prefix == "" {
+				total += 100
+			} else if v, ok := digitVal[prefix]; ok {
+				total += v * 100
+			}
+		}
+		if tensPart != "" {
+			prefix := strings.TrimSuffix(tensPart, "สิบ")
+			if prefix == "" {
+				total += 10
+			} else if v, ok := digitVal[prefix]; ok {
+				total += v * 10
+			}
+		}
+		if onesPart != "" {
+			if v, ok := digitVal[onesPart]; ok {
+				total += v
+			}
+		}
+		if strings.TrimSpace(dozenPart) == "โหล" {
+			if total == 0 {
+				total = 12
+			} else {
+				total *= 12
+			}
+		}
+		if total > 0 {
+			return fmt.Sprintf(" %d ", total)
+		}
+		return match
+	})
 }
 
 func extractQuantityFromSegment(seg string) int {
 	// Clean out product numbers that are NOT quantities (like Cat6, 85A, 305 เมตร, 10 เมตร, 5 ลิตร, 80 แกรม, 80mm, 1000VA, 75%, 2D)
-	cleaned := normalizeThaiTextAndTypos(strings.ToLower(seg))
+	cleaned := normalizeThaiStructure(seg)
 	noisePatterns := []string{
 		"cat6", "cat 6", "85a", "ce285a", "305 เมตร", "305m", "10 เมตร", "10m",
 		"5 เมตร", "5m", "5 ลิตร", "5l", "80 แกรม", "80g", "80x80", "80mm",
@@ -727,7 +797,7 @@ func extractQuantityFromSegment(seg string) int {
 		cleaned = strings.ReplaceAll(cleaned, np, " ")
 	}
 
-	// Convert Thai number words ("สอง", "สาม", "ห้า", "โหล") into digits
+	// Algorithmically evaluate compositional Thai number words ("สี่สิบห้า", "สองโหล", etc.) into digits
 	cleaned = convertThaiWordNumbers(cleaned)
 
 	// Remove phone numbers and 13-digit tax IDs before extracting quantity

@@ -361,28 +361,46 @@ func TestCreateProductAndRestock_LogsStockMovements(t *testing.T) {
 func TestParseChatOrder_ThaiNumeralsWordsAndTypos(t *testing.T) {
 	svc := setupTestService(t)
 
-	// Test Thai words ("สอง", "ห้า"), Thai digits ("๓"), and spelling typos ("สายเเลน", "ปลั้กพ่วง", "แอลกอฮอล")
-	raw := "สั่ง สายเเลน cat6 สอง เส้น กับ ปลั้กพ่วง ๓ อัน และ แอลกอฮอล ห้า แกลลอน"
+	// Add a brand-new product NOT in any hardcoded dictionary to prove scalable phonetic & sliding-window matching
+	_, err := svc.CreateProduct(services.CreateProductInput{
+		SKU:       "NEW-KBD-BT01",
+		Name:      "คีย์บอร์ดไร้สายบลูทูธ",
+		Category:  "IT Accessories",
+		Unit:      "อัน",
+		UnitPrice: 590,
+		Stock:     100,
+		Aliases:   "คีย์บอร์ดไร้สาย",
+	})
+	if err != nil {
+		t.Fatalf("CreateProduct failed: %v", err)
+	}
+
+	// Test compositional Thai numbers ("สองโหล" = 24, "สี่สิบห้า" = 45), Thai digits ("๓"),
+	// and phonetic/spelling typos ("สายเเลน", "ปลั้กพ่วง", "แอลกอฮอล", and unseen product "คีบอดไร้สาย")
+	raw := "สั่ง สายเเลน cat6 สองโหล กับ ปลั้กพ่วง ๓ อัน และ แอลกอฮอล ห้า แกลลอน กับ คีบอดไร้สาย สี่สิบห้า อัน"
 	res, err := svc.ParseChatOrder(raw)
 	if err != nil {
 		t.Fatalf("ParseChatOrder failed: %v", err)
 	}
-	if len(res.Items) != 3 {
-		t.Fatalf("expected 3 matched items from Thai words/numerals/typos, got %d (%+v)", len(res.Items), res.UnmatchedItems)
+	if len(res.Items) != 4 {
+		t.Fatalf("expected 4 matched items from scalable phonetic/fuzzy engine, got %d (unmatched: %+v)", len(res.Items), res.UnmatchedItems)
 	}
 
 	qtyBySKU := make(map[string]int)
 	for _, it := range res.Items {
 		qtyBySKU[it.MatchedProduct.SKU] = it.RequestedQty
 	}
-	if qtyBySKU["NET-CAT6-10M"] != 2 {
-		t.Errorf("expected NET-CAT6-10M qty=2 ('สอง'), got %d", qtyBySKU["NET-CAT6-10M"])
+	if qtyBySKU["NET-CAT6-10M"] != 24 {
+		t.Errorf("expected NET-CAT6-10M qty=24 ('สองโหล'), got %d", qtyBySKU["NET-CAT6-10M"])
 	}
 	if qtyBySKU["PWR-SURGE-5M"] != 3 {
 		t.Errorf("expected PWR-SURGE-5M qty=3 ('๓'), got %d", qtyBySKU["PWR-SURGE-5M"])
 	}
 	if qtyBySKU["CLEAN-ALC-5L"] != 5 {
 		t.Errorf("expected CLEAN-ALC-5L qty=5 ('ห้า'), got %d", qtyBySKU["CLEAN-ALC-5L"])
+	}
+	if qtyBySKU["NEW-KBD-BT01"] != 45 {
+		t.Errorf("expected dynamically created NEW-KBD-BT01 ('คีบอดไร้สาย สี่สิบห้า อัน') qty=45, got %d", qtyBySKU["NEW-KBD-BT01"])
 	}
 }
 
