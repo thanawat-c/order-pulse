@@ -424,6 +424,16 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 		return nil, false, err
 	}
 
+	// Proactively push confirmation receipt to customer's LINE if linked to a LINE userId
+	if req.InboxMessageID > 0 {
+		var linkedMsg models.ChatMessage
+		if err := s.db.First(&linkedMsg, req.InboxMessageID).Error; err == nil && linkedMsg.LineUserID != "" {
+			go func(uid string, ord models.Order) {
+				_ = SendLinePushMessage(uid, FormatLineConfirmedOrderPush(&ord))
+			}(linkedMsg.LineUserID, confirmedOrder)
+		}
+	}
+
 	return &confirmedOrder, false, nil
 }
 
@@ -566,6 +576,14 @@ func (s *OrderService) CancelOrder(orderID uint, reason string) (*models.Order, 
 		return nil, err
 	}
 
+	// Notify customer on LINE if the cancelled order was linked to a LINE userId
+	var linkedMsg models.ChatMessage
+	if err := s.db.Where("LOWER(sender_name) = LOWER(?)", cancelledOrder.CustomerName).Order("id DESC").First(&linkedMsg).Error; err == nil && linkedMsg.LineUserID != "" {
+		go func(uid string, ord models.Order, rsn string) {
+			_ = SendLinePushMessage(uid, FormatLineCancelledOrderPush(&ord, rsn))
+		}(linkedMsg.LineUserID, cancelledOrder, reason)
+	}
+
 	return &cancelledOrder, nil
 }
 
@@ -584,10 +602,15 @@ func (s *OrderService) GetInboxMessages() ([]models.ChatMessage, error) {
 }
 
 func (s *OrderService) ReceiveWebhookMessage(senderName, channel, rawText string) (*models.ChatMessage, error) {
+	return s.ReceiveWebhookMessageWithUser(senderName, "", channel, rawText)
+}
+
+func (s *OrderService) ReceiveWebhookMessageWithUser(senderName, lineUserID, channel, rawText string) (*models.ChatMessage, error) {
 	rawText = strings.TrimSpace(rawText)
 	if rawText == "" {
 		return nil, errors.New("ข้อความแชทว่างเปล่า")
 	}
+	lineUserID = strings.TrimSpace(lineUserID)
 	senderName = strings.TrimSpace(senderName)
 	if senderName == "" {
 		// Try extracting customer name from the raw text automatically if not provided by webhook profile
@@ -614,6 +637,9 @@ func (s *OrderService) ReceiveWebhookMessage(senderName, channel, rawText string
 		Order("created_at DESC, id DESC").
 		First(&existingPending).Error; err == nil {
 		existingPending.RawText = strings.TrimSpace(existingPending.RawText) + "\n" + rawText
+		if lineUserID != "" {
+			existingPending.LineUserID = lineUserID
+		}
 		if err := s.db.Save(&existingPending).Error; err != nil {
 			return nil, err
 		}
@@ -622,6 +648,7 @@ func (s *OrderService) ReceiveWebhookMessage(senderName, channel, rawText string
 
 	msg := models.ChatMessage{
 		SenderName: senderName,
+		LineUserID: lineUserID,
 		Channel:    channel,
 		RawText:    rawText,
 		Status:     "PENDING",
@@ -660,6 +687,11 @@ func (s *OrderService) CancelInboxMessage(id uint) (*models.ChatMessage, error) 
 	msg.Status = "CANCELLED"
 	if err := s.db.Save(&msg).Error; err != nil {
 		return nil, err
+	}
+	if msg.LineUserID != "" {
+		go func(uid string) {
+			_ = SendLinePushMessage(uid, "คำสั่งซื้อของคุณถูกยกเลิกตามที่แจ้งเรียบร้อยแล้วครับ หากต้องการสั่งสินค้าเพิ่มเติมสามารถทักแชทได้ตลอดเวลาครับ 🙏")
+		}(msg.LineUserID)
 	}
 	return &msg, nil
 }

@@ -74,9 +74,10 @@ type StockMovement struct {
 type ChatMessage struct {
 	ID          uint      `gorm:"primaryKey" json:"id"`
 	SenderName  string    `gorm:"size:150;not null" json:"sender_name"`
+	LineUserID  string    `gorm:"size:80;index" json:"line_user_id"`
 	Channel     string    `gorm:"size:50;default:'LINE OA'" json:"channel"`
 	RawText     string    `gorm:"type:text;not null" json:"raw_text"`
-	Status      string    `gorm:"size:30;index;default:'PENDING'" json:"status"` // PENDING or PROCESSED
+	Status      string    `gorm:"size:30;index;default:'PENDING'" json:"status"` // PENDING, PROCESSED, or CANCELLED
 	OrderNumber string    `gorm:"size:40" json:"order_number"`
 	CreatedAt   time.Time `json:"created_at"`
 }
