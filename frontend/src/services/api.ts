@@ -178,6 +178,20 @@ export const api = {
     }
   },
 
+  async updateOrderPayment(
+    orderId: number,
+    payload: { payment_status: string; payment_method?: string; payment_ref?: string }
+  ): Promise<Order> {
+    const res = await request<{ order: Order }>(`/orders/${orderId}/payment`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+    return {
+      ...res.order,
+      items: res.order.items || [],
+    }
+  },
+
   resetDemoData(): Promise<{ message: string }> {
     return request<{ message: string }>('/products/reset-demo', {
       method: 'POST',

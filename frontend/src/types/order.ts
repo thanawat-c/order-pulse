@@ -75,6 +75,10 @@ export interface Order {
   vat_amount: number
   grand_total: number
   status: string
+  payment_status?: 'UNPAID' | 'SLIP_UPLOADED' | 'PAID' | 'CREDIT' | string
+  payment_method?: 'TRANSFER' | 'CREDIT_30D' | 'COD' | string
+  payment_ref?: string
+  paid_at?: string | null
   notes: string
   items: OrderItem[]
   created_at: string
@@ -117,6 +121,7 @@ export interface ConfirmOrderPayload {
   raw_chat_text: string
   extraction_engine: string
   extraction_latency_ms: number
+  payment_method?: string
   notes: string
   items: {
     product_id: number

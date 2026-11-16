@@ -246,6 +246,31 @@ func (h *APIHandler) CancelOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"order": order})
 }
 
+type updatePaymentRequest struct {
+	PaymentStatus string `json:"payment_status" binding:"required"`
+	PaymentMethod string `json:"payment_method"`
+	PaymentRef    string `json:"payment_ref"`
+}
+
+func (h *APIHandler) UpdateOrderPayment(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+	var req updatePaymentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณาระบุสถานะการชำระเงิน"})
+		return
+	}
+	order, err := h.orderService.UpdateOrderPayment(uint(idVal), req.PaymentStatus, req.PaymentMethod, req.PaymentRef)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"order": order})
+}
+
 func (h *APIHandler) ResetDemoData(c *gin.Context) {
 	if err := h.orderService.ResetDemoData(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -398,22 +423,48 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 	// 1. Official LINE Messaging API format (events array)
 	if len(payload.Events) > 0 {
 		for _, ev := range payload.Events {
-			if ev.Type == "message" && ev.Message.Type == "text" && strings.TrimSpace(ev.Message.Text) != "" {
-				sender := payload.SenderName
-				if sender == "" && ev.Source.UserID != "" {
-					if displayName := fetchLineDisplayName(ev.Source.UserID); displayName != "" {
-						sender = displayName
-					} else {
-						uid := ev.Source.UserID
-						if len(uid) > 6 {
-							uid = uid[len(uid)-6:]
-						}
-						sender = "LINE User (" + uid + ")"
+			if ev.Type != "message" {
+				continue
+			}
+			sender := payload.SenderName
+			if sender == "" && ev.Source.UserID != "" {
+				if displayName := fetchLineDisplayName(ev.Source.UserID); displayName != "" {
+					sender = displayName
+				} else {
+					uid := ev.Source.UserID
+					if len(uid) > 6 {
+						uid = uid[len(uid)-6:]
 					}
+					sender = "LINE User (" + uid + ")"
 				}
+			}
+
+			// Handle bank transfer slip image sent by customer in LINE (message.type == "image")
+			if ev.Message.Type == "image" {
+				replyText, _ := h.orderService.MarkCustomerOrderSlipUploaded(sender, ev.Source.UserID, "แนบรูปสลิปโอนเงินผ่าน LINE")
+				if ev.ReplyToken != "" {
+					go func(replyTok, msgText string) {
+						_ = services.SendLineReplyMessage(replyTok, msgText, false)
+					}(ev.ReplyToken, replyText)
+				}
+				continue
+			}
+
+			if ev.Message.Type == "text" && strings.TrimSpace(ev.Message.Text) != "" {
 				// Check if customer tapped "❌ ขอยกเลิกคำสั่งซื้อ" Quick Reply button or typed whole-order cancel on LINE
 				if services.IsCustomerWholeOrderCancelText(ev.Message.Text) {
 					replyText, _ := h.orderService.CancelCustomerLatestOrderOrChat(sender, ev.Source.UserID)
+					if ev.ReplyToken != "" {
+						go func(replyTok, msgText string) {
+							_ = services.SendLineReplyMessage(replyTok, msgText, false)
+						}(ev.ReplyToken, replyText)
+					}
+					continue
+				}
+
+				// Check if customer tapped "💸 แจ้งชำระเงิน/สลิป" or typed "โอนแล้วครับ"
+				if services.IsCustomerPaymentNotifyText(ev.Message.Text) {
+					replyText, _ := h.orderService.MarkCustomerOrderSlipUploaded(sender, ev.Source.UserID, strings.TrimSpace(ev.Message.Text))
 					if ev.ReplyToken != "" {
 						go func(replyTok, msgText string) {
 							_ = services.SendLineReplyMessage(replyTok, msgText, false)

@@ -11,6 +11,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'cancel-order', orderId: number): void
+  (e: 'confirm-payment', orderId: number): void
 }>()
 
 const copiedLine = ref(false)
@@ -74,6 +75,31 @@ function printInvoice() {
             >
               <CheckCircle2 class="h-3 w-3" />
               ยืนยันแล้ว
+            </span>
+
+            <span
+              v-if="order.status !== 'CANCELLED' && order.payment_status === 'PAID'"
+              class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800"
+            >
+              ชำระเงินแล้ว
+            </span>
+            <span
+              v-else-if="order.status !== 'CANCELLED' && order.payment_status === 'SLIP_UPLOADED'"
+              class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700"
+            >
+              แจ้งโอนแล้ว (รอตรวจสลิป)
+            </span>
+            <span
+              v-else-if="order.status !== 'CANCELLED' && order.payment_status === 'CREDIT'"
+              class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
+            >
+              เครดิต 30 วัน
+            </span>
+            <span
+              v-else-if="order.status !== 'CANCELLED'"
+              class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+            >
+              รอชำระเงิน
             </span>
           </div>
           <p class="mt-0.5 tabular-nums text-xs text-slate-500">
@@ -150,7 +176,16 @@ function printInvoice() {
 
       <!-- Bottom Action Footer -->
       <div class="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:px-6">
-        <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            v-if="order.status !== 'CANCELLED' && order.payment_status !== 'PAID'"
+            @click="emit('confirm-payment', order.id)"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+          >
+            <CheckCircle2 class="h-3.5 w-3.5" />
+            ยืนยันรับชำระเงินแล้ว
+          </button>
+
           <button
             v-if="order.status !== 'CANCELLED'"
             @click="emit('cancel-order', order.id)"

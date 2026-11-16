@@ -36,6 +36,10 @@ type Order struct {
 	VatAmount         float64     `gorm:"not null" json:"vat_amount"`
 	GrandTotal        float64     `gorm:"not null" json:"grand_total"`
 	Status            string      `gorm:"size:30;default:'CONFIRMED'" json:"status"`
+	PaymentStatus     string      `gorm:"size:30;default:'UNPAID'" json:"payment_status"`   // UNPAID, SLIP_UPLOADED, PAID, CREDIT
+	PaymentMethod     string      `gorm:"size:40;default:'TRANSFER'" json:"payment_method"` // TRANSFER, CREDIT_30D, COD
+	PaymentRef        string      `gorm:"size:120" json:"payment_ref"`
+	PaidAt            *time.Time  `json:"paid_at"`
 	Notes             string      `gorm:"type:text" json:"notes"`
 	Items             []OrderItem `gorm:"foreignKey:OrderID;constraint:OnDelete:CASCADE" json:"items"`
 	CreatedAt         time.Time   `json:"created_at"`

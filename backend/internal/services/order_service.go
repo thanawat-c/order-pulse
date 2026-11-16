@@ -44,6 +44,7 @@ type ConfirmOrderRequest struct {
 	RawChatText       string                  `json:"raw_chat_text"`
 	ExtractionEngine  string                  `json:"extraction_engine"`
 	ExtractionLatency int64                   `json:"extraction_latency_ms"`
+	PaymentMethod     string                  `json:"payment_method"`
 	Notes             string                  `json:"notes"`
 	Items             []ConfirmOrderItemInput `json:"items" binding:"required,min=1"`
 }
@@ -376,6 +377,15 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 			engine = "OrderPulse Hybrid Semantic NLP Engine"
 		}
 
+		payMethod := strings.ToUpper(strings.TrimSpace(req.PaymentMethod))
+		if payMethod == "" {
+			payMethod = "TRANSFER"
+		}
+		payStatus := "UNPAID"
+		if payMethod == "CREDIT_30D" {
+			payStatus = "CREDIT"
+		}
+
 		confirmedOrder = models.Order{
 			OrderNumber:       orderNumber,
 			IdempotencyKey:    idemKey,
@@ -393,6 +403,8 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 			VatAmount:         vatAmount,
 			GrandTotal:        grandTotal,
 			Status:            "CONFIRMED",
+			PaymentStatus:     payStatus,
+			PaymentMethod:     payMethod,
 			Notes:             req.Notes,
 			Items:             orderItems,
 			CreatedAt:         time.Now(),
@@ -492,6 +504,93 @@ func (s *OrderService) GetOrderByID(id uint) (*models.Order, error) {
 		return nil, err
 	}
 	return &order, nil
+}
+
+func (s *OrderService) UpdateOrderPayment(orderID uint, paymentStatus, paymentMethod, paymentRef string) (*models.Order, error) {
+	var order models.Order
+	if err := s.db.Preload("Items").First(&order, orderID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrOrderNotFound
+		}
+		return nil, err
+	}
+	if order.Status == "CANCELLED" {
+		return nil, ErrOrderAlreadyCancelled
+	}
+
+	status := strings.ToUpper(strings.TrimSpace(paymentStatus))
+	if status != "" {
+		order.PaymentStatus = status
+	}
+	method := strings.ToUpper(strings.TrimSpace(paymentMethod))
+	if method != "" {
+		order.PaymentMethod = method
+	}
+	if ref := strings.TrimSpace(paymentRef); ref != "" {
+		order.PaymentRef = ref
+	}
+	if order.PaymentStatus == "PAID" {
+		now := time.Now()
+		order.PaidAt = &now
+	}
+
+	if err := s.db.Save(&order).Error; err != nil {
+		return nil, err
+	}
+
+	// Notify customer on LINE when payment is confirmed as PAID
+	if order.PaymentStatus == "PAID" {
+		var linkedMsg models.ChatMessage
+		if err := s.db.Where("order_number = ? OR LOWER(sender_name) = LOWER(?)", order.OrderNumber, order.CustomerName).
+			Order("id DESC").First(&linkedMsg).Error; err == nil && linkedMsg.LineUserID != "" {
+			go func(uid string, ord models.Order) {
+				_ = SendLinePushMessage(uid, FormatLinePaymentConfirmedPush(&ord), false)
+			}(linkedMsg.LineUserID, order)
+		}
+	}
+
+	return &order, nil
+}
+
+func (s *OrderService) MarkCustomerOrderSlipUploaded(senderName, lineUserID, slipRef string) (string, error) {
+	senderName = strings.TrimSpace(senderName)
+	lineUserID = strings.TrimSpace(lineUserID)
+
+	// 1. Find the customer's latest PROCESSED chat with a confirmed order
+	var processedMsg models.ChatMessage
+	qProc := s.db.Where("status = ? AND order_number <> ''", "PROCESSED")
+	if lineUserID != "" {
+		qProc = qProc.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qProc = qProc.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qProc.Order("created_at DESC, id DESC").First(&processedMsg).Error; err == nil {
+		var ord models.Order
+		if err := s.db.Where("order_number = ? AND status = ?", processedMsg.OrderNumber, "CONFIRMED").First(&ord).Error; err == nil {
+			ord.PaymentStatus = "SLIP_UPLOADED"
+			if slipRef != "" {
+				ord.PaymentRef = slipRef
+			} else {
+				ord.PaymentRef = fmt.Sprintf("แจ้งโอนผ่าน LINE (%s)", time.Now().Format("15:04"))
+			}
+			_ = s.db.Save(&ord).Error
+			return fmt.Sprintf("💸 ได้รับหลักฐานการแจ้งชำระเงินสำหรับใบสั่งซื้อ %s (ยอด ฿%s) เรียบร้อยแล้วครับ\n⏳ เจ้าหน้าที่กำลังตรวจสอบยอดเงินและออกใบเสร็จให้สักครู่ครับ 🙏", ord.OrderNumber, formatMoney(ord.GrandTotal)), nil
+		}
+	}
+
+	// 2. Or if their chat is still PENDING, append a note that customer notified payment/slip
+	var pendingMsg models.ChatMessage
+	qPend := s.db.Where("status = ?", "PENDING")
+	if lineUserID != "" {
+		qPend = qPend.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qPend = qPend.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qPend.Order("created_at DESC, id DESC").First(&pendingMsg).Error; err == nil {
+		return "💸 ได้รับแจ้งการชำระเงิน/สลิปแล้วครับ เจ้าหน้าที่กำลังยืนยันใบสั่งซื้อและตรวจสอบยอดเงินให้สักครู่ครับ 🙏", nil
+	}
+
+	return "💸 ได้รับข้อมูลการแจ้งชำระเงินเรียบร้อยแล้วครับ เจ้าหน้าที่กำลังตรวจสอบให้สักครู่ครับ", nil
 }
 
 // CancelOrder atomically transitions a CONFIRMED order to CANCELLED, restores stock for all line items

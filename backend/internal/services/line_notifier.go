@@ -64,8 +64,8 @@ func confirmedOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "📦 สั่งซื้อรอบใหม่",
-					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
+					"label": "💸 แจ้งชำระเงิน/สลิป",
+					"text":  "แจ้งชำระเงินโอนแล้วครับ",
 				},
 			},
 			{
@@ -74,6 +74,14 @@ func confirmedOrderQuickReply() map[string]any {
 					"type":  "message",
 					"label": "🧾 ขอใบกำกับภาษี",
 					"text":  "ขอใบกำกับภาษีด้วยครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "📦 สั่งซื้อรอบใหม่",
+					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
 				},
 			},
 			{
@@ -278,8 +286,36 @@ func FormatLineConfirmedOrderPush(order *models.Order) string {
 	sb.WriteString(fmt.Sprintf("VAT 7%%: ฿%s\n", formatMoney(order.VatAmount)))
 	sb.WriteString(fmt.Sprintf("ยอดสุทธิ: ฿%s\n", formatMoney(order.GrandTotal)))
 	sb.WriteString("━━━━━━━━━━━━━━\n")
-	sb.WriteString("ตัดสต็อกและเตรียมจัดส่งเรียบร้อย ขอบคุณที่ใช้บริการครับ 🙏")
+	if order.PaymentStatus == "CREDIT" || order.PaymentMethod == "CREDIT_30D" {
+		sb.WriteString("💳 เงื่อนไขชำระเงิน: เครดิตวางบิล 30 วัน\n")
+	} else if order.PaymentMethod == "COD" {
+		sb.WriteString("🚚 เงื่อนไขชำระเงิน: ชำระเงินปลายทาง (COD)\n")
+	} else {
+		sb.WriteString("🏦 ช่องทางโอนชำระเงิน:\nธ.กสิกรไทย 012-3-45678-9\nบจก. ออเดอร์พัลส์ (เมื่อโอนแล้วส่งรูปสลิปในแชทนี้ได้เลยครับ)\n")
+	}
 	return sb.String()
+}
+
+// FormatLinePaymentConfirmedPush builds a receipt notification sent to LINE when admin verifies payment.
+func FormatLinePaymentConfirmedPush(order *models.Order) string {
+	if order == nil {
+		return ""
+	}
+	return fmt.Sprintf("💚 ตรวจสอบยอดชำระเงินเรียบร้อยแล้ว\nเลขที่บิล: %s\nยอดรับชำระ: ฿%s\nสถานะ: ชำระเงินครบถ้วน (กำลังจัดส่งสินค้า)\nขอบคุณที่ใช้บริการครับ 🙏", order.OrderNumber, formatMoney(order.GrandTotal))
+}
+
+// IsCustomerPaymentNotifyText detects when a customer notifies payment or transfer in LINE.
+func IsCustomerPaymentNotifyText(raw string) bool {
+	cleaned := strings.ToLower(strings.TrimSpace(raw))
+	keywords := []string{
+		"แจ้งชำระเงิน", "แจ้งโอน", "โอนแล้ว", "โอนเงินแล้ว", "จ่ายแล้ว", "ส่งสลิป", "แนบสลิป",
+	}
+	for _, kw := range keywords {
+		if strings.Contains(cleaned, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // FormatLineCancelledOrderPush builds a notification sent to LINE when an order is cancelled.

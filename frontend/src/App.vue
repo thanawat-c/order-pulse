@@ -113,6 +113,7 @@ const copiedDraftLine = ref(false)
 const pickerSearch = ref('')
 const mappingUnmatchedText = ref('')
 const movementSearchQuery = ref('')
+const selectedPaymentMethod = ref<'TRANSFER' | 'CREDIT_30D' | 'COD'>('TRANSFER')
 
 const filteredMovements = computed(() => {
   const list = stats.value?.recent_movements || []
@@ -630,6 +631,7 @@ async function handleConfirmOrder() {
       raw_chat_text: rawChatInput.value,
       extraction_engine: draftOrder.value.extraction_engine,
       extraction_latency_ms: draftOrder.value.extraction_latency_ms,
+      payment_method: selectedPaymentMethod.value,
       notes: draftOrder.value.notes,
       items: draftOrder.value.items.map((i) => ({
         product_id: i.matched_product.id,
@@ -701,6 +703,19 @@ function handleCancelOrder(orderId: number) {
   }
 }
 
+async function handleConfirmPayment(orderId: number) {
+  try {
+    const updated = await api.updateOrderPayment(orderId, { payment_status: 'PAID' })
+    await loadAllData()
+    if (selectedInvoiceOrder.value && selectedInvoiceOrder.value.id === orderId) {
+      selectedInvoiceOrder.value = updated
+    }
+    successBanner.value = `ยืนยันการรับชำระเงินบิล ${updated.order_number} และแจ้งใบเสร็จทาง LINE แล้ว`
+  } catch (err: any) {
+    errorBanner.value = err.message || 'ไม่สามารถอัปเดตสถานะการชำระเงินได้'
+  }
+}
+
 async function handleLoginSuccess(user: AuthUser) {
   currentUser.value = user
   await loadAllData()
@@ -751,6 +766,18 @@ async function pollLiveInbox() {
     }
 
     inboxMessages.value = latest
+
+    // 3. Also check if any order had a slip uploaded via LINE
+    const latestOrders = await api.getOrders()
+    for (const newOrd of latestOrders) {
+      const prevOrd = orders.value.find((o) => o.id === newOrd.id)
+      if (prevOrd && prevOrd.payment_status !== newOrd.payment_status && newOrd.payment_status === 'SLIP_UPLOADED') {
+        orders.value = latestOrders
+        successBanner.value = `ลูกค้าแจ้งโอนเงิน/ส่งสลิปสำหรับบิล ${newOrd.order_number} ทาง LINE แล้ว`
+        return
+      }
+    }
+    orders.value = latestOrders
   } catch {
     // ignore transient poll errors
   }
@@ -1499,6 +1526,49 @@ onUnmounted(() => {
 
             <!-- 3. Bottom Totals & Primary Actions -->
             <div class="mt-6 border-t border-slate-100 pt-4">
+              <!-- Payment Terms Selector (for PENDING orders) -->
+              <div v-if="activeInboxMessage?.status === 'PENDING'" class="mb-3 flex items-center justify-between gap-2 text-xs">
+                <span class="font-medium text-slate-600">การชำระเงิน:</span>
+                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    @click="selectedPaymentMethod = 'TRANSFER'"
+                    :class="[
+                      'rounded-md px-2.5 py-1 font-medium transition',
+                      selectedPaymentMethod === 'TRANSFER'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800',
+                    ]"
+                  >
+                    โอนเงิน
+                  </button>
+                  <button
+                    type="button"
+                    @click="selectedPaymentMethod = 'CREDIT_30D'"
+                    :class="[
+                      'rounded-md px-2.5 py-1 font-medium transition',
+                      selectedPaymentMethod === 'CREDIT_30D'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800',
+                    ]"
+                  >
+                    เครดิต 30 วัน
+                  </button>
+                  <button
+                    type="button"
+                    @click="selectedPaymentMethod = 'COD'"
+                    :class="[
+                      'rounded-md px-2.5 py-1 font-medium transition',
+                      selectedPaymentMethod === 'COD'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800',
+                    ]"
+                  >
+                    ปลายทาง
+                  </button>
+                </div>
+              </div>
+
               <div class="space-y-1.5 text-sm">
                 <div class="flex justify-between text-slate-500">
                   <span>ยอดก่อนภาษี</span>
@@ -1863,7 +1933,8 @@ onUnmounted(() => {
                 <th class="px-4 py-3">เลขที่ใบสั่งซื้อ</th>
                 <th class="px-4 py-3">ลูกค้า / บริษัท</th>
                 <th class="px-4 py-3">วัน-เวลา</th>
-                <th class="px-4 py-3">สถานะ</th>
+                <th class="px-4 py-3">สถานะบิล</th>
+                <th class="px-4 py-3">การชำระเงิน</th>
                 <th class="px-4 py-3 text-right">ยอดสุทธิ</th>
                 <th class="px-4 py-3 text-right">จัดการ</th>
               </tr>
@@ -1894,11 +1965,45 @@ onUnmounted(() => {
                     ยืนยันแล้ว
                   </span>
                 </td>
+                <td class="whitespace-nowrap px-4 py-3.5">
+                  <span v-if="ord.status === 'CANCELLED'" class="text-xs text-slate-400">-</span>
+                  <span
+                    v-else-if="ord.payment_status === 'PAID'"
+                    class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800"
+                  >
+                    ชำระเงินแล้ว
+                  </span>
+                  <div v-else-if="ord.payment_status === 'SLIP_UPLOADED'" class="space-y-0.5">
+                    <span class="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                      แจ้งโอนแล้ว (รอตรวจสลิป)
+                    </span>
+                    <div v-if="ord.payment_ref" class="text-[11px] text-slate-500">{{ ord.payment_ref }}</div>
+                  </div>
+                  <span
+                    v-else-if="ord.payment_status === 'CREDIT'"
+                    class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
+                  >
+                    เครดิต 30 วัน
+                  </span>
+                  <span
+                    v-else
+                    class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+                  >
+                    รอชำระเงิน
+                  </span>
+                </td>
                 <td class="whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums text-slate-900">
                   ฿{{ formatCurrency(ord.grand_total) }}
                 </td>
                 <td class="whitespace-nowrap px-4 py-3.5 text-right">
                   <div class="inline-flex items-center justify-end gap-1.5">
+                    <button
+                      v-if="ord.status !== 'CANCELLED' && ord.payment_status !== 'PAID'"
+                      @click="handleConfirmPayment(ord.id)"
+                      class="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      ยืนยันรับเงิน
+                    </button>
                     <button
                       v-if="ord.status !== 'CANCELLED'"
                       @click="handleCancelOrder(ord.id)"
@@ -2110,6 +2215,7 @@ onUnmounted(() => {
       :order="selectedInvoiceOrder"
       @close="selectedInvoiceOrder = null"
       @cancel-order="handleCancelOrder"
+      @confirm-payment="handleConfirmPayment"
     />
 
     <!-- Confirmation Modal for Destructive Actions -->
