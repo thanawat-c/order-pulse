@@ -224,6 +224,16 @@ func TestLineWebhookAndInboxFlow(t *testing.T) {
 	router := setupTestRouter(t)
 	token := loginAndGetToken(t, router)
 
+	// 0. Simulate LINE Developers Console "Verify" ping (destination + empty events: [])
+	verifyPayload := `{"destination":"Udeadbeefdeadbeefdeadbeefdeadbeef","events":[]}`
+	wVerify := httptest.NewRecorder()
+	reqVerify, _ := http.NewRequest("POST", "/api/v1/webhooks/line", bytes.NewReader([]byte(verifyPayload)))
+	reqVerify.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wVerify, reqVerify)
+	if wVerify.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK on LINE webhook Verify ping, got %d: %s", wVerify.Code, wVerify.Body.String())
+	}
+
 	// 1. Simulate Official LINE Messaging API Webhook event (Public webhook endpoint)
 	linePayload := `{
 		"events": [

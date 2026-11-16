@@ -314,15 +314,17 @@ func (h *APIHandler) ReopenInboxMessage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": msg})
 }
 
-// lineWebhookPayload supports both official LINE Messaging API webhook payloads (events[])
+// lineWebhookPayload supports both official LINE Messaging API webhook payloads (destination + events[])
 // and direct/simulated webhook payloads (sender_name, channel, text).
 type lineWebhookPayload struct {
-	SenderName string `json:"sender_name"`
-	Channel    string `json:"channel"`
-	Text       string `json:"text"`
-	Events     []struct {
-		Type    string `json:"type"`
-		Message struct {
+	Destination string `json:"destination"`
+	SenderName  string `json:"sender_name"`
+	Channel     string `json:"channel"`
+	Text        string `json:"text"`
+	Events      []struct {
+		Type       string `json:"type"`
+		ReplyToken string `json:"replyToken"`
+		Message    struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"message"`
@@ -330,6 +332,33 @@ type lineWebhookPayload struct {
 			UserID string `json:"userId"`
 		} `json:"source"`
 	} `json:"events"`
+}
+
+func fetchLineDisplayName(userID string) string {
+	token := strings.TrimSpace(os.Getenv("LINE_CHANNEL_ACCESS_TOKEN"))
+	if token == "" || userID == "" {
+		return ""
+	}
+	req, err := http.NewRequest("GET", "https://api.line.me/v2/bot/profile/"+userID, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var profile struct {
+		DisplayName string `json:"displayName"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&profile); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(profile.DisplayName)
 }
 
 func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
@@ -358,6 +387,12 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 		return
 	}
 
+	// Support LINE Developers Console "Verify" webhook ping (destination present with empty events: [])
+	if payload.Destination != "" && len(payload.Events) == 0 && strings.TrimSpace(payload.Text) == "" {
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "verified": true})
+		return
+	}
+
 	var saved []*models.ChatMessage
 
 	// 1. Official LINE Messaging API format (events array)
@@ -366,11 +401,15 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 			if ev.Type == "message" && ev.Message.Type == "text" && strings.TrimSpace(ev.Message.Text) != "" {
 				sender := payload.SenderName
 				if sender == "" && ev.Source.UserID != "" {
-					uid := ev.Source.UserID
-					if len(uid) > 6 {
-						uid = uid[len(uid)-6:]
+					if displayName := fetchLineDisplayName(ev.Source.UserID); displayName != "" {
+						sender = displayName
+					} else {
+						uid := ev.Source.UserID
+						if len(uid) > 6 {
+							uid = uid[len(uid)-6:]
+						}
+						sender = "LINE User (" + uid + ")"
 					}
-					sender = "LINE User (" + uid + ")"
 				}
 				msg, err := h.orderService.ReceiveWebhookMessage(sender, "LINE OA", ev.Message.Text)
 				if err == nil {
