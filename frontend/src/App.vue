@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   PackageCheck,
   AlertTriangle,
@@ -712,6 +712,46 @@ function handleLogout() {
   currentUser.value = null
 }
 
+let inboxPollTimer: ReturnType<typeof setInterval> | null = null
+
+async function pollLiveInbox() {
+  if (!currentUser.value || isEditingRawChat.value || isParsing.value || isConfirming.value) return
+  try {
+    const latest = await api.getInboxMessages()
+    const prevTopId = inboxMessages.value[0]?.id
+    const newTop = latest[0]
+
+    // 1. Check if a brand-new message arrived from LINE Webhook
+    if (newTop && prevTopId !== undefined && newTop.id !== prevTopId) {
+      inboxMessages.value = latest
+      selectInboxMessage(newTop)
+      successBanner.value = `มีข้อความสั่งซื้อใหม่จาก ${newTop.sender_name}`
+      return
+    }
+
+    // 2. Check if the currently active PENDING chat had follow-up LINE text appended
+    if (activeInboxId.value) {
+      const updatedActive = latest.find((m) => m.id === activeInboxId.value)
+      const currentActive = inboxMessages.value.find((m) => m.id === activeInboxId.value)
+      if (
+        updatedActive &&
+        currentActive &&
+        updatedActive.raw_text !== currentActive.raw_text
+      ) {
+        inboxMessages.value = latest
+        rawChatInput.value = updatedActive.raw_text
+        await handleParseChat()
+        successBanner.value = `อัปเดตข้อความเพิ่มเติมจาก ${updatedActive.sender_name} ในบิลนี้แล้ว`
+        return
+      }
+    }
+
+    inboxMessages.value = latest
+  } catch {
+    // ignore transient poll errors
+  }
+}
+
 onMounted(async () => {
   setOnUnauthorized(() => {
     currentUser.value = null
@@ -720,6 +760,11 @@ onMounted(async () => {
     await loadAllData()
     await handleParseChat()
   }
+  inboxPollTimer = setInterval(pollLiveInbox, 3000)
+})
+
+onUnmounted(() => {
+  if (inboxPollTimer) clearInterval(inboxPollTimer)
 })
 </script>
 
