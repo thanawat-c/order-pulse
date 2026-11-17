@@ -1709,11 +1709,11 @@ onUnmounted(() => {
                   }}
                 </button>
 
-                <!-- Secondary Actions Row (Balanced 2-Column Grid) -->
+                <!-- Secondary Actions Row (Balanced Responsive Grid) -->
                 <div
                   :class="[
                     'grid gap-2',
-                    activeInboxMessage?.status === 'PENDING' ? 'grid-cols-2' : 'grid-cols-1',
+                    activeInboxMessage?.status === 'PENDING' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1',
                   ]"
                 >
                   <button
@@ -1755,11 +1755,11 @@ onUnmounted(() => {
       <div v-if="activeTab === 'inventory'" class="space-y-4">
         <!-- Segmented Sub-Tab Toggle (Products vs Stock Ledger) -->
         <div class="flex items-center justify-between">
-          <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+          <div class="inline-flex w-full sm:w-auto rounded-lg border border-slate-200 bg-white p-1">
             <button
               @click="inventorySubTab = 'products'"
               :class="[
-                'flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition',
+                'flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-md px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium transition',
                 inventorySubTab === 'products'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:text-slate-900',
@@ -1771,14 +1771,14 @@ onUnmounted(() => {
             <button
               @click="inventorySubTab = 'movements'"
               :class="[
-                'flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition',
+                'flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-md px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium transition',
                 inventorySubTab === 'movements'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:text-slate-900',
               ]"
             >
               <ArrowRightLeft class="h-4 w-4" />
-              <span>ประวัติความเคลื่อนไหวสต็อก</span>
+              <span>ประวัติ<span class="hidden sm:inline">ความเคลื่อนไหว</span>สต็อก</span>
             </button>
           </div>
         </div>

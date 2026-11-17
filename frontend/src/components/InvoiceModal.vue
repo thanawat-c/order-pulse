@@ -175,12 +175,12 @@ function printInvoice() {
       </div>
 
       <!-- Bottom Action Footer -->
-      <div class="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:px-6">
+      <div class="no-print flex flex-col gap-2.5 border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div class="flex flex-wrap items-center gap-2">
           <button
             v-if="order.status !== 'CANCELLED' && order.payment_status !== 'PAID'"
             @click="emit('confirm-payment', order.id)"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            class="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
           >
             <CheckCircle2 class="h-3.5 w-3.5" />
             ยืนยันรับชำระเงินแล้ว
@@ -189,24 +189,24 @@ function printInvoice() {
           <button
             v-if="order.status !== 'CANCELLED'"
             @click="emit('cancel-order', order.id)"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            class="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
           >
             <Ban class="h-3.5 w-3.5" />
             ยกเลิกบิล & คืนสต็อก
           </button>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center justify-end gap-2">
           <button
             @click="copyOrderForLine"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            class="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Copy class="h-3.5 w-3.5" />
             {{ copiedLine ? 'คัดลอกแล้ว' : 'คัดลอกส่ง LINE' }}
           </button>
           <button
             @click="printInvoice"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            class="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
           >
             <Printer class="h-3.5 w-3.5" />
             พิมพ์เอกสาร
