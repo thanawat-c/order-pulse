@@ -4,17 +4,21 @@ import "time"
 
 // Product represents an item in the B2B wholesale inventory catalog.
 type Product struct {
-	ID          uint      `gorm:"primaryKey" json:"id"`
-	SKU         string    `gorm:"uniqueIndex;size:32;not null" json:"sku"`
-	Name        string    `gorm:"size:255;not null" json:"name"`
-	Category    string    `gorm:"size:100;index;not null" json:"category"`
-	Unit        string    `gorm:"size:50;not null" json:"unit"`
-	UnitPrice   float64   `gorm:"not null" json:"unit_price"`
-	Stock       int       `gorm:"not null;default:0;check:stock >= 0" json:"stock"`
-	MinStock    int       `gorm:"not null;default:5" json:"min_stock"`
-	Aliases     string    `gorm:"type:text" json:"aliases"` // Comma-separated common chat nicknames/typos
-	Description string    `gorm:"type:text" json:"description"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID            uint      `gorm:"primaryKey" json:"id"`
+	SKU           string    `gorm:"uniqueIndex;size:32;not null" json:"sku"`
+	Name          string    `gorm:"size:255;not null" json:"name"`
+	Category      string    `gorm:"size:100;index;not null" json:"category"`
+	Unit          string    `gorm:"size:50;not null" json:"unit"`
+	UnitPrice     float64   `gorm:"not null" json:"unit_price"`
+	CostPrice     float64   `gorm:"default:0" json:"cost_price"`
+	Barcode       string    `gorm:"size:64" json:"barcode"`
+	Supplier      string    `gorm:"size:150" json:"supplier"`
+	SubstituteSKU string    `gorm:"size:32" json:"substitute_sku"`
+	Stock         int       `gorm:"not null;default:0;check:stock >= 0" json:"stock"`
+	MinStock      int       `gorm:"not null;default:5" json:"min_stock"`
+	Aliases       string    `gorm:"type:text" json:"aliases"` // Comma-separated common chat nicknames/typos
+	Description   string    `gorm:"type:text" json:"description"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // Order represents a confirmed B2B customer order generated from chat/PO extraction.
@@ -69,9 +73,26 @@ type StockMovement struct {
 	ProductName  string    `gorm:"size:255;not null" json:"product_name"`
 	ChangeQty    int       `gorm:"not null" json:"change_qty"` // negative for order deduction, positive for restock
 	BalanceAfter int       `gorm:"not null" json:"balance_after"`
+	CostPrice    float64   `gorm:"default:0" json:"cost_price"`
+	Supplier     string    `gorm:"size:150" json:"supplier"`
+	BatchNo      string    `gorm:"size:60" json:"batch_no"`
+	Inspector    string    `gorm:"size:100" json:"inspector"`
+	DocType      string    `gorm:"size:40" json:"doc_type"` // GOODS_RECEIPT, ORDER_DEDUCTION, RESTOCK_REVERSAL, MANUAL_ADJUSTMENT
 	Reason       string    `gorm:"size:120;not null" json:"reason"`
 	ReferenceID  string    `gorm:"size:60" json:"reference_id"`
 	CreatedAt    time.Time `json:"created_at"`
+}
+
+// RolePermission defines granular access control for each system role, configurable by SUPERADMIN.
+type RolePermission struct {
+	Role               string    `gorm:"primaryKey;size:30" json:"role"`
+	RoleName           string    `gorm:"size:100;not null" json:"role_name"`
+	Description        string    `gorm:"size:255" json:"description"`
+	CanCancelOrders    bool      `gorm:"default:false" json:"can_cancel_orders"`
+	CanManageInventory bool      `gorm:"default:false" json:"can_manage_inventory"`
+	CanConfirmPayment  bool      `gorm:"default:false" json:"can_confirm_payment"`
+	CanExportData      bool      `gorm:"default:true" json:"can_export_data"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 // ChatMessage represents an incoming customer message received via LINE OA / Facebook webhook

@@ -315,3 +315,118 @@ func TestLineWebhookAndInboxFlow(t *testing.T) {
 		t.Fatalf("expected 200 OK from POST /api/v1/inbox/:id/reopen, got %d: %s", wReopen.Code, wReopen.Body.String())
 	}
 }
+
+func TestRolePermissionsAndGranularAccessControl(t *testing.T) {
+	router := setupTestRouter(t)
+
+	// 1. Login as STAFF
+	loginPayload := map[string]string{
+		"email":    "staff@orderpulse.co.th",
+		"password": "OrderPulse@2026",
+	}
+	bodyBytes, _ := json.Marshal(loginPayload)
+	wLogin := httptest.NewRecorder()
+	reqLogin, _ := http.NewRequest("POST", "/api/v1/auth/login", bytes.NewReader(bodyBytes))
+	reqLogin.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wLogin, reqLogin)
+	if wLogin.Code != http.StatusOK {
+		t.Fatalf("staff login failed: %d %s", wLogin.Code, wLogin.Body.String())
+	}
+	var staffAuth struct {
+		Token       string `json:"token"`
+		Permissions struct {
+			CanCancelOrders bool `json:"can_cancel_orders"`
+		} `json:"permissions"`
+	}
+	_ = json.Unmarshal(wLogin.Body.Bytes(), &staffAuth)
+	if staffAuth.Permissions.CanCancelOrders {
+		t.Fatalf("expected staff CanCancelOrders=false by default")
+	}
+
+	// 2. Staff tries to cancel order 1 -> MUST be blocked (HTTP 403 Forbidden)
+	wCancel := httptest.NewRecorder()
+	reqCancel, _ := http.NewRequest("POST", "/api/v1/orders/1/cancel", bytes.NewReader([]byte(`{"reason":"ลูกน้องกดยกเลิก"}`)))
+	reqCancel.Header.Set("Content-Type", "application/json")
+	reqCancel.Header.Set("Authorization", "Bearer "+staffAuth.Token)
+	router.ServeHTTP(wCancel, reqCancel)
+	if wCancel.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden when staff tries to cancel order, got %d: %s", wCancel.Code, wCancel.Body.String())
+	}
+
+	// 3. Login as SUPERADMIN
+	superToken := loginAndGetToken(t, router)
+
+	// 4. SuperAdmin updates permission: allows STAFF to cancel orders!
+	wPerm := httptest.NewRecorder()
+	permPayload := `{"can_cancel_orders":true,"can_manage_inventory":false,"can_confirm_payment":false,"can_export_data":true}`
+	reqPerm, _ := http.NewRequest("PUT", "/api/v1/permissions/STAFF", bytes.NewReader([]byte(permPayload)))
+	reqPerm.Header.Set("Content-Type", "application/json")
+	reqPerm.Header.Set("Authorization", "Bearer "+superToken)
+	router.ServeHTTP(wPerm, reqPerm)
+	if wPerm.Code != http.StatusOK {
+		t.Fatalf("Superadmin update permission failed: %d %s", wPerm.Code, wPerm.Body.String())
+	}
+
+	// 5. Staff tries to cancel order 1 again -> NOW ALLOWED!
+	wCancelAllowed := httptest.NewRecorder()
+	reqCancelAllowed, _ := http.NewRequest("POST", "/api/v1/orders/1/cancel", bytes.NewReader([]byte(`{"reason":"ลูกค้าร้องขอยกเลิก"}`)))
+	reqCancelAllowed.Header.Set("Content-Type", "application/json")
+	reqCancelAllowed.Header.Set("Authorization", "Bearer "+staffAuth.Token)
+	router.ServeHTTP(wCancelAllowed, reqCancelAllowed)
+	if wCancelAllowed.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK after SuperAdmin granted permission, got %d: %s", wCancelAllowed.Code, wCancelAllowed.Body.String())
+	}
+
+	// 6. Test Goods Receipt Restock with rich audit details
+	wRestock := httptest.NewRecorder()
+	restockPayload := `{
+		"quantity": 25,
+		"cost_price": 140.50,
+		"supplier": "บจก. อินเตอร์ลิ้งค์ คอมมิวนิเคชั่น",
+		"po_number": "PO-2026-TEST01",
+		"batch_no": "BATCH-01",
+		"inspector": "คุณสมศักดิ์",
+		"reason": "รับของเข้าคลังตามใบสั่งซื้อ"
+	}`
+	reqRestock, _ := http.NewRequest("PATCH", "/api/v1/products/1/stock", bytes.NewReader([]byte(restockPayload)))
+	reqRestock.Header.Set("Content-Type", "application/json")
+	reqRestock.Header.Set("Authorization", "Bearer "+superToken)
+	router.ServeHTTP(wRestock, reqRestock)
+	if wRestock.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from restock, got %d: %s", wRestock.Code, wRestock.Body.String())
+	}
+
+	// 7. Test User Registration
+	wReg := httptest.NewRecorder()
+	regPayload := `{
+		"full_name": "คุณสมปอง ฝ่ายสต็อก",
+		"email": "sompong@orderpulse.co.th",
+		"password": "Password@1234"
+	}`
+	reqReg, _ := http.NewRequest("POST", "/api/v1/auth/register", bytes.NewReader([]byte(regPayload)))
+	reqReg.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wReg, reqReg)
+	if wReg.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created from register, got %d: %s", wReg.Code, wReg.Body.String())
+	}
+	var regResp struct {
+		Token string `json:"token"`
+		User  struct {
+			Email string `json:"email"`
+			Role  string `json:"role"`
+		} `json:"user"`
+	}
+	_ = json.Unmarshal(wReg.Body.Bytes(), &regResp)
+	if regResp.Token == "" || regResp.User.Email != "sompong@orderpulse.co.th" || regResp.User.Role != "STAFF" {
+		t.Fatalf("unexpected register response: %+v", regResp)
+	}
+
+	// Duplicate registration must fail with 400
+	wRegDup := httptest.NewRecorder()
+	reqRegDup, _ := http.NewRequest("POST", "/api/v1/auth/register", bytes.NewReader([]byte(regPayload)))
+	reqRegDup.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wRegDup, reqRegDup)
+	if wRegDup.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request on duplicate register, got %d", wRegDup.Code)
+	}
+}

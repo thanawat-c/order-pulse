@@ -38,16 +38,41 @@ import type {
   Product,
 } from './types/order'
 import InvoiceModal from './components/InvoiceModal.vue'
-import ConcurrencySimulator from './components/ConcurrencySimulator.vue'
 import LoginView from './components/LoginView.vue'
 import RestockModal from './components/RestockModal.vue'
 import ProductFormModal from './components/ProductFormModal.vue'
+import RolePermissionModal from './components/RolePermissionModal.vue'
+import { ShieldCheck, UserCheck } from 'lucide-vue-next'
 
 const currentUser = ref<AuthUser | null>(getStoredToken() ? getStoredUser() : null)
 const activeTab = ref<'workbench' | 'orders' | 'inventory' | 'dashboard'>('workbench')
 const mobilePane = ref<'inbox' | 'chat' | 'order'>('order')
 const inventorySubTab = ref<'products' | 'movements'>('products')
-const showSimulator = ref(false)
+const showRoleModal = ref(false)
+
+const canCancelOrders = computed(() => {
+  if (!currentUser.value) return false
+  if (currentUser.value.role === 'SUPERADMIN') return true
+  return currentUser.value.permissions?.can_cancel_orders === true
+})
+
+const canManageInventory = computed(() => {
+  if (!currentUser.value) return false
+  if (currentUser.value.role === 'SUPERADMIN') return true
+  return currentUser.value.permissions?.can_manage_inventory === true
+})
+
+const canConfirmPayment = computed(() => {
+  if (!currentUser.value) return false
+  if (currentUser.value.role === 'SUPERADMIN') return true
+  return currentUser.value.permissions?.can_confirm_payment === true
+})
+
+const canExportData = computed(() => {
+  if (!currentUser.value) return false
+  if (currentUser.value.role === 'SUPERADMIN') return true
+  return currentUser.value.permissions?.can_export_data === true
+})
 
 const stats = ref<DashboardStats | null>(null)
 const products = ref<Product[]>([])
@@ -176,17 +201,7 @@ function openEditProductModal(prod: Product) {
   showProductModal.value = true
 }
 
-async function handleSaveProduct(payload: {
-  id?: number
-  sku: string
-  name: string
-  category: string
-  unit: string
-  unit_price: number
-  stock: number
-  min_stock: number
-  aliases: string
-}) {
+async function handleSaveProduct(payload: any) {
   isSavingProduct.value = true
   try {
     if (payload.id) {
@@ -196,8 +211,13 @@ async function handleSaveProduct(payload: {
         category: payload.category,
         unit: payload.unit,
         unit_price: payload.unit_price,
+        cost_price: payload.cost_price,
         min_stock: payload.min_stock,
+        barcode: payload.barcode,
+        supplier: payload.supplier,
+        substitute_sku: payload.substitute_sku,
         aliases: payload.aliases,
+        description: payload.description,
       })
       successBanner.value = `อัปเดตข้อมูลสินค้า "${payload.name}" เรียบร้อยแล้ว`
     } else {
@@ -207,9 +227,14 @@ async function handleSaveProduct(payload: {
         category: payload.category,
         unit: payload.unit,
         unit_price: payload.unit_price,
+        cost_price: payload.cost_price,
         stock: payload.stock,
         min_stock: payload.min_stock,
+        barcode: payload.barcode,
+        supplier: payload.supplier,
+        substitute_sku: payload.substitute_sku,
         aliases: payload.aliases,
+        description: payload.description,
       })
       successBanner.value = `เพิ่มสินค้าใหม่ "${payload.name}" เข้าคลังเรียบร้อยแล้ว`
     }
@@ -229,20 +254,24 @@ function openRestockModal(prod: Product) {
   restockTargetProduct.value = prod
 }
 
-async function handleConfirmRestock(payload: {
-  product: Product
-  quantity: number
-  reason: string
-}) {
+async function handleConfirmRestock(payload: any) {
   isSubmittingRestock.value = true
   try {
-    await api.restockProduct(payload.product.id, payload.quantity, payload.reason)
+    await api.restockProduct(payload.product.id, {
+      quantity: payload.quantity,
+      cost_price: payload.cost_price,
+      supplier: payload.supplier,
+      po_number: payload.po_number,
+      batch_no: payload.batch_no,
+      inspector: payload.inspector,
+      reason: payload.reason,
+    })
     restockTargetProduct.value = null
     await loadAllData()
     if (draftOrder.value) {
       recalculateDraftTotals()
     }
-    successBanner.value = `รับสต็อก "${payload.product.name}" เพิ่ม +${payload.quantity} ${payload.product.unit} เรียบร้อยแล้ว`
+    successBanner.value = `รับสินค้าเข้าคลัง "${payload.product.name}" เพิ่ม +${payload.quantity} ${payload.product.unit} (PO: ${payload.po_number || '-'}) เรียบร้อยแล้ว`
   } catch (err: any) {
     errorBanner.value = err.message || 'เกิดข้อผิดพลาดในการรับสต็อก'
   } finally {
@@ -925,27 +954,38 @@ onUnmounted(() => {
         </div>
 
         <div class="flex items-center gap-2">
-          <div class="hidden items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-xs sm:flex">
+          <!-- Role & User Badge -->
+          <div class="hidden items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-xs sm:flex border border-slate-200/60">
             <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-            <span class="font-medium text-slate-700">{{ currentUser.name }}</span>
-            <span class="rounded bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+            <span class="font-semibold text-slate-800">{{ currentUser.full_name || currentUser.email }}</span>
+            <span
+              :class="[
+                'rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase',
+                currentUser.role === 'SUPERADMIN' ? 'bg-purple-100 text-purple-800 border border-purple-200' :
+                currentUser.role === 'ADMIN' ? 'bg-blue-100 text-blue-800 border border-blue-200' :
+                currentUser.role === 'STAFF' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                'bg-slate-100 text-slate-700'
+              ]"
+            >
               {{ currentUser.role }}
             </span>
           </div>
 
+          <!-- Superadmin Role Permissions Control Button -->
           <button
-            @click="handleResetDemo"
-            title="รีเซ็ตข้อมูลเริ่มต้น"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            v-if="currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN'"
+            @click="showRoleModal = true"
+            title="จัดการสิทธิ์แต่ละบทบาท (Role & Permissions)"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-700 transition hover:bg-purple-100"
           >
-            <RotateCcw class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">รีเซ็ต</span>
+            <ShieldCheck class="h-3.5 w-3.5" />
+            <span class="hidden sm:inline">จัดการสิทธิ์ (RBAC)</span>
           </button>
 
           <button
             @click="handleLogout"
             title="ออกจากระบบ"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-600"
           >
             <LogOut class="h-3.5 w-3.5" />
             <span class="hidden sm:inline">ออกจากระบบ</span>
@@ -1804,7 +1844,14 @@ onUnmounted(() => {
 
               <button
                 @click="openCreateProductModal()"
-                class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                :disabled="!canManageInventory"
+                :title="!canManageInventory ? 'ไม่มีสิทธิ์เพิ่มสินค้าใหม่ (เฉพาะ Superadmin/Manager)' : 'เพิ่มสินค้าใหม่'"
+                :class="[
+                  'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition',
+                  canManageInventory
+                    ? 'bg-slate-900 text-white hover:bg-slate-800'
+                    : 'cursor-not-allowed bg-slate-200 text-slate-400 opacity-60'
+                ]"
               >
                 <Plus class="h-4 w-4" />
                 เพิ่มสินค้าใหม่
@@ -1812,7 +1859,14 @@ onUnmounted(() => {
 
               <button
                 @click="exportProductsToCsv(filteredProducts)"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                :disabled="!canExportData"
+                :title="!canExportData ? 'ไม่มีสิทธิ์ส่งออกข้อมูล' : 'ส่งออก CSV'"
+                :class="[
+                  'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition',
+                  canExportData
+                    ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                ]"
               >
                 <Download class="h-3.5 w-3.5" />
                 ส่งออก CSV
@@ -1879,7 +1933,14 @@ onUnmounted(() => {
                     <div class="inline-flex items-center justify-end gap-1.5">
                       <button
                         @click="openRestockModal(prod)"
-                        class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        :disabled="!canManageInventory"
+                        :title="!canManageInventory ? 'ไม่มีสิทธิ์รับสต็อกสินค้า (เฉพาะ Superadmin/Manager)' : 'รับสต็อก'"
+                        :class="[
+                          'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
+                          canManageInventory
+                            ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                        ]"
                       >
                         <PackagePlus class="h-3.5 w-3.5 text-slate-500" />
                         รับสต็อก
@@ -2094,14 +2155,28 @@ onUnmounted(() => {
                     <button
                       v-if="ord.status !== 'CANCELLED' && ord.payment_status !== 'PAID'"
                       @click="handleConfirmPayment(ord.id)"
-                      class="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      :disabled="!canConfirmPayment"
+                      :title="!canConfirmPayment ? 'ไม่มีสิทธิ์ยืนยันการรับชำระเงิน' : 'ยืนยันรับเงิน'"
+                      :class="[
+                        'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
+                        canConfirmPayment
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : 'cursor-not-allowed bg-slate-200 text-slate-400 opacity-60'
+                      ]"
                     >
                       ยืนยันรับเงิน
                     </button>
                     <button
                       v-if="ord.status !== 'CANCELLED'"
                       @click="handleCancelOrder(ord.id)"
-                      class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                      :disabled="!canCancelOrders"
+                      :title="!canCancelOrders ? 'ไม่มีสิทธิ์ยกเลิกบิล (เฉพาะผู้จัดการ/Superadmin)' : 'ยกเลิกบิล'"
+                      :class="[
+                        'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
+                        canCancelOrders
+                          ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                      ]"
                     >
                       ยกเลิกบิล
                     </button>
@@ -2265,31 +2340,13 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-
-        <!-- System Concurrency Stress-Test Section -->
-        <div class="rounded-xl border border-slate-200 bg-white p-5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">จำลองการตัดสต็อกพร้อมกัน (Concurrency Test)</h3>
-              <p class="text-xs text-slate-500">ทดสอบกรณีพนักงานหลายแชทยืนยันบิลแย่งสินค้าชิ้นสุดท้ายในเวลาเดียวกัน</p>
-            </div>
-            <button
-              @click="showSimulator = !showSimulator"
-              class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              {{ showSimulator ? 'ซ่อนตัวจำลอง' : 'เปิดการทดสอบ' }}
-            </button>
-          </div>
-          <div v-if="showSimulator" class="mt-4">
-            <ConcurrencySimulator :products="products" @refresh="loadAllData" />
-          </div>
-        </div>
       </div>
     </main>
 
     <!-- Modals -->
     <RestockModal
       :product="restockTargetProduct"
+      :current-user="currentUser"
       :loading="isSubmittingRestock"
       @close="restockTargetProduct = null"
       @submit="handleConfirmRestock"
@@ -2298,6 +2355,7 @@ onUnmounted(() => {
     <ProductFormModal
       :open="showProductModal"
       :product="editingProduct"
+      :all-products="products"
       :initial-name="initialModalProdName"
       :initial-aliases="initialModalProdAliases"
       :loading="isSavingProduct"
@@ -2307,9 +2365,17 @@ onUnmounted(() => {
 
     <InvoiceModal
       :order="selectedInvoiceOrder"
+      :can-cancel="canCancelOrders"
+      :can-confirm-payment="canConfirmPayment"
       @close="selectedInvoiceOrder = null"
       @cancel-order="handleCancelOrder"
       @confirm-payment="handleConfirmPayment"
+    />
+
+    <RolePermissionModal
+      :open="showRoleModal"
+      @close="showRoleModal = false"
+      @permissions-updated="loadAllData"
     />
 
     <!-- Confirmation Modal for Destructive Actions -->

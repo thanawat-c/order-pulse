@@ -5,8 +5,12 @@ export interface Product {
   category: string
   unit: string
   unit_price: number
+  cost_price?: number
   stock: number
   min_stock: number
+  barcode?: string
+  supplier?: string
+  substitute_sku?: string
   aliases: string
   description: string
   updated_at: string
@@ -91,9 +95,35 @@ export interface StockMovement {
   product_name: string
   change_qty: number
   balance_after: number
+  cost_price?: number
+  supplier?: string
+  batch_no?: string
+  inspector?: string
+  doc_type?: string
   reason: string
   reference_id: string
   created_at: string
+}
+
+export interface RolePermission {
+  role: string
+  role_name: string
+  description: string
+  can_cancel_orders: boolean
+  can_manage_inventory: boolean
+  can_confirm_payment: boolean
+  can_export_data: boolean
+  updated_at?: string
+}
+
+export interface RestockInput {
+  quantity: number
+  cost_price?: number
+  supplier?: string
+  po_number?: string
+  batch_no?: string
+  inspector?: string
+  reason?: string
 }
 
 export interface DashboardStats {
@@ -147,4 +177,5 @@ export interface AuthUser {
   email: string
   full_name: string
   role: string
+  permissions?: RolePermission
 }

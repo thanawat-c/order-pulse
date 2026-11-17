@@ -85,6 +85,7 @@ func ConnectDatabase() (*gorm.DB, error) {
 		&models.StockMovement{},
 		&models.ChatMessage{},
 		&models.User{},
+		&models.RolePermission{},
 	); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
@@ -279,6 +280,53 @@ func DefaultInboxMessages() []models.ChatMessage {
 	}
 }
 
+// DefaultRolePermissions returns the granular capability matrix for each role.
+func DefaultRolePermissions() []models.RolePermission {
+	now := time.Now()
+	return []models.RolePermission{
+		{
+			Role:               "SUPERADMIN",
+			RoleName:           "ผู้บริหารสูงสุด (Superadmin)",
+			Description:        "เจ้าของระบบ สิทธิ์เต็มทุกฟังก์ชัน จัดการและกำหนดสิทธิ์ของทุกตำแหน่งได้",
+			CanCancelOrders:    true,
+			CanManageInventory: true,
+			CanConfirmPayment:  true,
+			CanExportData:      true,
+			UpdatedAt:          now,
+		},
+		{
+			Role:               "ADMIN",
+			RoleName:           "ผู้จัดการฝ่ายขาย (Admin/Manager)",
+			Description:        "จัดการออเดอร์ ยืนยันรับเงิน ยกเลิกบิล และปรับสต็อกสินค้าได้",
+			CanCancelOrders:    true,
+			CanManageInventory: true,
+			CanConfirmPayment:  true,
+			CanExportData:      true,
+			UpdatedAt:          now,
+		},
+		{
+			Role:               "STAFF",
+			RoleName:           "พนักงานปฏิบัติการ (Staff/Sales)",
+			Description:        "รับแชทลูกค้าและออกบิลเบื้องต้นได้ แต่ไม่มีสิทธิ์ยกเลิกออเดอร์และไม่สามารถปรับสต็อก",
+			CanCancelOrders:    false,
+			CanManageInventory: false,
+			CanConfirmPayment:  false,
+			CanExportData:      true,
+			UpdatedAt:          now,
+		},
+		{
+			Role:               "VIEWER",
+			RoleName:           "ผู้ตรวจดูข้อมูล (Viewer)",
+			Description:        "ดูข้อมูลในระบบได้อย่างเดียว ไม่สามารถกดยืนยัน ปรับสต็อก หรือแก้ไขใดๆ",
+			CanCancelOrders:    false,
+			CanManageInventory: false,
+			CanConfirmPayment:  false,
+			CanExportData:      false,
+			UpdatedAt:          now,
+		},
+	}
+}
+
 // SeedInitialData populates the catalog and sample historical orders.
 // When forceReset is true, it resets catalog stock and demo orders back to clean baseline.
 func SeedInitialData(db *gorm.DB, forceReset bool) error {
@@ -298,14 +346,24 @@ func SeedInitialData(db *gorm.DB, forceReset bool) error {
 			}
 		}
 
+		var permCount int64
+		if err := tx.Model(&models.RolePermission{}).Count(&permCount).Error; err != nil {
+			return err
+		}
+		if permCount == 0 {
+			defaultPerms := DefaultRolePermissions()
+			if err := tx.Create(&defaultPerms).Error; err != nil {
+				return err
+			}
+		}
+
 		var userCount int64
 		if err := tx.Model(&models.User{}).Count(&userCount).Error; err != nil {
 			return err
 		}
-		if userCount == 0 {
-			adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
-			if adminEmail == "" {
-				adminEmail = "admin@orderpulse.co.th"
+		if userCount == 0 || forceReset {
+			if forceReset {
+				tx.Exec("DELETE FROM users")
 			}
 			adminPass := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD"))
 			if adminPass == "" {
@@ -317,10 +375,24 @@ func SeedInitialData(db *gorm.DB, forceReset bool) error {
 			}
 			defaultUsers := []models.User{
 				{
-					Email:        adminEmail,
+					Email:        "admin@orderpulse.co.th",
 					PasswordHash: string(hashBytes),
-					FullName:     "คุณแอดมิน (ผู้ดูแลระบบ)",
+					FullName:     "คุณกันต์ (Superadmin)",
+					Role:         "SUPERADMIN",
+					CreatedAt:    time.Now(),
+				},
+				{
+					Email:        "manager@orderpulse.co.th",
+					PasswordHash: string(hashBytes),
+					FullName:     "คุณสมศักดิ์ (ผู้จัดการฝ่ายขาย)",
 					Role:         "ADMIN",
+					CreatedAt:    time.Now(),
+				},
+				{
+					Email:        "staff@orderpulse.co.th",
+					PasswordHash: string(hashBytes),
+					FullName:     "น้องพลอย (พนักงานขาย)",
+					Role:         "STAFF",
 					CreatedAt:    time.Now(),
 				},
 			}

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -84,6 +85,40 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 			"error": "เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่ดำเนินการนี้ได้",
 			"code":  "FORBIDDEN",
 		})
+	}
+}
+
+// RequirePermission verifies dynamic role capability configured by SUPERADMIN.
+func RequirePermission(orderSvc *services.OrderService, action string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		roleVal, exists := c.Get("user_role")
+		if !exists {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"code":  "FORBIDDEN",
+				"error": "ไม่มีสิทธิ์เข้าถึงส่วนนี้",
+			})
+			return
+		}
+		userRole, _ := roleVal.(string)
+		if !orderSvc.HasPermission(userRole, action) {
+			actionTh := action
+			switch action {
+			case "cancel_orders":
+				actionTh = "ยกเลิกคำสั่งซื้อ"
+			case "manage_inventory":
+				actionTh = "จัดการคลังสินค้า/ปรับสต็อก"
+			case "confirm_payment":
+				actionTh = "ยืนยันการรับชำระเงิน"
+			case "export_data":
+				actionTh = "ส่งออกข้อมูล"
+			}
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"code":  "FORBIDDEN",
+				"error": fmt.Sprintf("บทบาทของคุณ (%s) ไม่มีสิทธิ์ดำเนินการ %s กรุณาติดต่อผู้จัดการหรือ Superadmin", userRole, actionTh),
+			})
+			return
+		}
+		c.Next()
 	}
 }
 

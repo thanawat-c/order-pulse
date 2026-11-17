@@ -6,6 +6,8 @@ import type {
   Order,
   ParseOrderResult,
   Product,
+  RestockInput,
+  RolePermission,
 } from '../types/order'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
@@ -63,14 +65,26 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  async login(email: string, password: string): Promise<{ token: string; user: AuthUser }> {
-    const res = await request<{ token: string; user: AuthUser }>('/auth/login', {
+  async register(fullName: string, email: string, password: string): Promise<{ token: string; user: AuthUser; permissions?: RolePermission }> {
+    const res = await request<{ token: string; user: AuthUser; permissions?: RolePermission }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ full_name: fullName, email, password }),
+    })
+    const userWithPerms = { ...res.user, permissions: res.permissions }
+    localStorage.setItem(TOKEN_KEY, res.token)
+    localStorage.setItem(USER_KEY, JSON.stringify(userWithPerms))
+    return { ...res, user: userWithPerms }
+  },
+
+  async login(email: string, password: string): Promise<{ token: string; user: AuthUser; permissions?: RolePermission }> {
+    const res = await request<{ token: string; user: AuthUser; permissions?: RolePermission }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     })
+    const userWithPerms = { ...res.user, permissions: res.permissions }
     localStorage.setItem(TOKEN_KEY, res.token)
-    localStorage.setItem(USER_KEY, JSON.stringify(res.user))
-    return res
+    localStorage.setItem(USER_KEY, JSON.stringify(userWithPerms))
+    return { ...res, user: userWithPerms }
   },
 
   logout() {
@@ -100,9 +114,14 @@ export const api = {
     category?: string
     unit?: string
     unit_price: number
+    cost_price?: number
     stock: number
     min_stock?: number
+    barcode?: string
+    supplier?: string
+    substitute_sku?: string
     aliases?: string
+    description?: string
   }): Promise<Product> {
     const res = await request<{ product: Product }>('/products', {
       method: 'POST',
@@ -119,8 +138,13 @@ export const api = {
       category?: string
       unit?: string
       unit_price: number
+      cost_price?: number
       min_stock?: number
+      barcode?: string
+      supplier?: string
+      substitute_sku?: string
       aliases?: string
+      description?: string
     }
   ): Promise<Product> {
     const res = await request<{ product: Product }>(`/products/${productId}`, {
@@ -130,12 +154,49 @@ export const api = {
     return res.product
   },
 
-  async restockProduct(productId: number, addQuantity: number, reason = 'Manual Restock'): Promise<Product> {
+  async restockProduct(productId: number, input: RestockInput | number, defaultReason = 'Manual Restock'): Promise<Product> {
+    const payload = typeof input === 'number'
+      ? { add_quantity: input, reason: defaultReason }
+      : {
+          add_quantity: input.quantity,
+          cost_price: input.cost_price,
+          supplier: input.supplier,
+          po_number: input.po_number,
+          batch_no: input.batch_no,
+          inspector: input.inspector,
+          reason: input.reason || defaultReason,
+        }
     const res = await request<{ product: Product }>(`/products/${productId}/stock`, {
       method: 'PATCH',
-      body: JSON.stringify({ add_quantity: addQuantity, reason }),
+      body: JSON.stringify(payload),
     })
     return res.product
+  },
+
+  async getRolePermissions(): Promise<RolePermission[]> {
+    const res = await request<{ permissions: RolePermission[] }>('/permissions')
+    return res.permissions || []
+  },
+
+  async updateRolePermission(role: string, payload: Partial<RolePermission>): Promise<RolePermission> {
+    const res = await request<{ permission: RolePermission }>(`/permissions/${role}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    return res.permission
+  },
+
+  async getUsers(): Promise<AuthUser[]> {
+    const res = await request<{ users: AuthUser[] }>('/users')
+    return res.users || []
+  },
+
+  async updateUserRole(userId: number, role: string): Promise<AuthUser> {
+    const res = await request<{ user: AuthUser }>(`/users/${userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    })
+    return res.user
   },
 
   async parseChatOrder(rawChatText: string): Promise<ParseOrderResult> {

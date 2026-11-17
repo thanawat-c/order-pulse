@@ -23,7 +23,11 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 
 	allowedOrigins := []string{
 		"http://localhost:5173",
+		"http://localhost:5174",
+		"http://localhost:5175",
 		"http://127.0.0.1:5173",
+		"http://127.0.0.1:5174",
+		"http://127.0.0.1:5175",
 		"http://localhost:4173",
 		"http://localhost:8080",
 	}
@@ -36,11 +40,29 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 	}
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     allowedOrigins,
+		AllowOriginFunc: func(origin string) bool {
+			if origin == "" {
+				return true
+			}
+			// Allow all localhost and 127.0.0.1 origins on any port
+			if strings.HasPrefix(origin, "http://localhost:") || origin == "http://localhost" ||
+				strings.HasPrefix(origin, "http://127.0.0.1:") || origin == "http://127.0.0.1" ||
+				strings.HasPrefix(origin, "https://localhost:") ||
+				strings.HasSuffix(origin, ".trycloudflare.com") ||
+				strings.HasSuffix(origin, ".loca.lt") {
+				return true
+			}
+			for _, allowed := range allowedOrigins {
+				if origin == allowed {
+					return true
+				}
+			}
+			return false
+		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "Idempotency-Key"},
 		ExposeHeaders:    []string{"Content-Length"},
-		AllowCredentials: false,
+		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
 
@@ -48,8 +70,9 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 
 	api := r.Group("/api/v1")
 	{
-		// Public endpoints: Healthcheck, Login (Rate-Limited), and External LINE Webhook (Rate-Limited)
+		// Public endpoints: Healthcheck, Register, Login (Rate-Limited), and External LINE Webhook (Rate-Limited)
 		api.GET("/health", handler.HealthCheck)
+		api.POST("/auth/register", middleware.LoginRateLimiter(10, time.Minute), handler.Register)
 		api.POST("/auth/login", middleware.LoginRateLimiter(10, time.Minute), handler.Login)
 		api.POST("/webhooks/line", middleware.LoginRateLimiter(60, time.Minute), handler.HandleLineWebhook)
 
@@ -61,23 +84,29 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.GET("/stats", handler.GetDashboardStats)
 
 			protected.GET("/products", handler.GetProducts)
-			protected.POST("/products", handler.CreateProduct)
-			protected.PUT("/products/:id", handler.UpdateProduct)
-			protected.PATCH("/products/:id/stock", handler.AdjustProductStock)
-			protected.POST("/products/reset-demo", middleware.RequireRole("ADMIN"), handler.ResetDemoData)
+			protected.POST("/products", middleware.RequirePermission(handler.OrderService(), "manage_inventory"), handler.CreateProduct)
+			protected.PUT("/products/:id", middleware.RequirePermission(handler.OrderService(), "manage_inventory"), handler.UpdateProduct)
+			protected.PATCH("/products/:id/stock", middleware.RequirePermission(handler.OrderService(), "manage_inventory"), handler.AdjustProductStock)
+			protected.POST("/products/reset-demo", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.ResetDemoData)
 
 			protected.POST("/orders/parse", handler.ParseChatOrder)
 			protected.POST("/orders/confirm", handler.ConfirmOrder)
 			protected.GET("/orders", handler.GetOrders)
 			protected.GET("/orders/:id", handler.GetOrderByID)
-			protected.POST("/orders/:id/cancel", handler.CancelOrder)
-			protected.PATCH("/orders/:id/payment", handler.UpdateOrderPayment)
+			protected.POST("/orders/:id/cancel", middleware.RequirePermission(handler.OrderService(), "cancel_orders"), handler.CancelOrder)
+			protected.PATCH("/orders/:id/payment", middleware.RequirePermission(handler.OrderService(), "confirm_payment"), handler.UpdateOrderPayment)
 
 			protected.GET("/inbox", handler.GetInboxMessages)
 			protected.PUT("/inbox/:id", handler.UpdateInboxMessage)
 			protected.POST("/inbox/:id/cancel", handler.CancelInboxMessage)
 			protected.POST("/inbox/:id/reopen", handler.ReopenInboxMessage)
 			protected.POST("/inbox/:id/notify-draft", handler.NotifyDraftToCustomerLine)
+
+			// Granular Role & Permission Management
+			protected.GET("/permissions", handler.GetRolePermissions)
+			protected.PUT("/permissions/:role", middleware.RequireRole("SUPERADMIN"), handler.UpdateRolePermission)
+			protected.GET("/users", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.GetUsers)
+			protected.PATCH("/users/:id/role", middleware.RequireRole("SUPERADMIN"), handler.UpdateUserRole)
 		}
 	}
 

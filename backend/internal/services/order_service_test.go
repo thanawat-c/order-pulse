@@ -337,11 +337,11 @@ func TestCreateProductAndRestock_LogsStockMovements(t *testing.T) {
 	}
 
 	// Restock twice in same second -> ReferenceIDs must be unique
-	_, err = svc.AdjustProductStock(prod.ID, 10, "Lot A")
+	_, err = svc.AdjustProductStock(prod.ID, services.RestockInput{Quantity: 10, Reason: "Lot A"})
 	if err != nil {
 		t.Fatalf("AdjustProductStock 1 failed: %v", err)
 	}
-	_, err = svc.AdjustProductStock(prod.ID, 5, "Lot B")
+	_, err = svc.AdjustProductStock(prod.ID, services.RestockInput{Quantity: 5, Reason: "Lot B"})
 	if err != nil {
 		t.Fatalf("AdjustProductStock 2 failed: %v", err)
 	}

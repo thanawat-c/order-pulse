@@ -924,6 +924,17 @@ func updateItemStockStatus(item *ParsedOrderItem, catalog []models.Product) {
 }
 
 func findSubstituteProduct(target *models.Product, neededQty int, catalog []models.Product) *models.Product {
+	// 1. If target product has an explicitly assigned SubstituteSKU, prioritize it!
+	if subSKU := strings.TrimSpace(target.SubstituteSKU); subSKU != "" {
+		for _, candidate := range catalog {
+			if strings.EqualFold(candidate.SKU, subSKU) && candidate.Stock >= neededQty {
+				cCopy := candidate
+				return &cCopy
+			}
+		}
+	}
+
+	// 2. Fallback: match by same category with sufficient stock
 	for _, candidate := range catalog {
 		if candidate.ID != target.ID && candidate.Category == target.Category && candidate.Stock >= neededQty {
 			cCopy := candidate

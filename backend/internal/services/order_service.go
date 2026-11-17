@@ -102,14 +102,19 @@ func (s *OrderService) GetProducts(search, category string) ([]models.Product, e
 }
 
 type CreateProductInput struct {
-	SKU       string  `json:"sku"`
-	Name      string  `json:"name" binding:"required"`
-	Category  string  `json:"category"`
-	Unit      string  `json:"unit"`
-	UnitPrice float64 `json:"unit_price" binding:"required,min=1"`
-	Stock     int     `json:"stock"`
-	MinStock  int     `json:"min_stock"`
-	Aliases   string  `json:"aliases"`
+	SKU           string  `json:"sku"`
+	Name          string  `json:"name" binding:"required"`
+	Category      string  `json:"category"`
+	Unit          string  `json:"unit"`
+	UnitPrice     float64 `json:"unit_price" binding:"required,min=1"`
+	CostPrice     float64 `json:"cost_price"`
+	Barcode       string  `json:"barcode"`
+	Supplier      string  `json:"supplier"`
+	SubstituteSKU string  `json:"substitute_sku"`
+	Stock         int     `json:"stock"`
+	MinStock      int     `json:"min_stock"`
+	Aliases       string  `json:"aliases"`
+	Description   string  `json:"description"`
 }
 
 func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, error) {
@@ -149,15 +154,20 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 	}
 
 	prod := models.Product{
-		SKU:       sku,
-		Name:      name,
-		Category:  cat,
-		Unit:      unit,
-		UnitPrice: in.UnitPrice,
-		Stock:     initialStock,
-		MinStock:  minStock,
-		Aliases:   aliases,
-		UpdatedAt: time.Now(),
+		SKU:           sku,
+		Name:          name,
+		Category:      cat,
+		Unit:          unit,
+		UnitPrice:     in.UnitPrice,
+		CostPrice:     in.CostPrice,
+		Barcode:       strings.TrimSpace(in.Barcode),
+		Supplier:      strings.TrimSpace(in.Supplier),
+		SubstituteSKU: strings.ToUpper(strings.TrimSpace(in.SubstituteSKU)),
+		Stock:         initialStock,
+		MinStock:      minStock,
+		Aliases:       aliases,
+		Description:   strings.TrimSpace(in.Description),
+		UpdatedAt:     time.Now(),
 	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&prod).Error; err != nil {
@@ -170,6 +180,9 @@ func (s *OrderService) CreateProduct(in CreateProductInput) (*models.Product, er
 				ProductName:  prod.Name,
 				ChangeQty:    initialStock,
 				BalanceAfter: initialStock,
+				CostPrice:    in.CostPrice,
+				Supplier:     strings.TrimSpace(in.Supplier),
+				DocType:      "INITIAL_INVENTORY",
 				Reason:       "รับสต็อกตั้งต้น (เพิ่มสินค้าใหม่)",
 				ReferenceID:  fmt.Sprintf("INIT-%s-%s", time.Now().Format("150405"), strings.ToUpper(uuid.NewString()[:4])),
 				CreatedAt:    time.Now(),
@@ -205,6 +218,19 @@ func (s *OrderService) UpdateProduct(id uint, in CreateProductInput) (*models.Pr
 	}
 	if in.UnitPrice > 0 {
 		prod.UnitPrice = in.UnitPrice
+	}
+	if in.CostPrice > 0 {
+		prod.CostPrice = in.CostPrice
+	}
+	if barcode := strings.TrimSpace(in.Barcode); barcode != "" {
+		prod.Barcode = barcode
+	}
+	if supplier := strings.TrimSpace(in.Supplier); supplier != "" {
+		prod.Supplier = supplier
+	}
+	prod.SubstituteSKU = strings.ToUpper(strings.TrimSpace(in.SubstituteSKU))
+	if desc := strings.TrimSpace(in.Description); desc != "" {
+		prod.Description = desc
 	}
 	if in.MinStock >= 0 {
 		prod.MinStock = in.MinStock
@@ -457,7 +483,17 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 	return &confirmedOrder, false, nil
 }
 
-func (s *OrderService) AdjustProductStock(productID uint, addQty int, reason string) (*models.Product, error) {
+type RestockInput struct {
+	Quantity  int     `json:"quantity" binding:"required"`
+	CostPrice float64 `json:"cost_price"`
+	Supplier  string  `json:"supplier"`
+	PONumber  string  `json:"po_number"`
+	BatchNo   string  `json:"batch_no"`
+	Inspector string  `json:"inspector"`
+	Reason    string  `json:"reason"`
+}
+
+func (s *OrderService) AdjustProductStock(productID uint, in RestockInput) (*models.Product, error) {
 	if s.db.Dialector.Name() != "postgres" {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -468,26 +504,59 @@ func (s *OrderService) AdjustProductStock(productID uint, addQty int, reason str
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&updated, productID).Error; err != nil {
 			return ErrProductNotFound
 		}
-		newStock := updated.Stock + addQty
+		newStock := updated.Stock + in.Quantity
 		if newStock < 0 {
 			newStock = 0
 		}
-		if err := tx.Model(&updated).Update("stock", newStock).Error; err != nil {
+		updates := map[string]interface{}{
+			"stock": newStock,
+		}
+		if in.CostPrice > 0 {
+			updates["cost_price"] = in.CostPrice
+			updated.CostPrice = in.CostPrice
+		}
+		if err := tx.Model(&updated).Updates(updates).Error; err != nil {
 			return err
 		}
 		updated.Stock = newStock
 
+		reason := strings.TrimSpace(in.Reason)
 		if reason == "" {
-			reason = "Manual Restock"
+			if in.Quantity > 0 {
+				reason = "รับสินค้าเข้าคลัง (Goods Receipt)"
+			} else {
+				reason = "ปรับสต็อกสินค้า (Stock Adjustment)"
+			}
 		}
+
+		refID := strings.TrimSpace(in.PONumber)
+		if refID == "" {
+			refID = fmt.Sprintf("GR-%s-%s", time.Now().Format("150405"), strings.ToUpper(uuid.NewString()[:4]))
+		}
+
+		docType := "GOODS_RECEIPT"
+		if in.Quantity < 0 {
+			docType = "STOCK_ADJUSTMENT"
+		}
+
+		supplier := strings.TrimSpace(in.Supplier)
+		if supplier == "" {
+			supplier = updated.Supplier
+		}
+
 		mv := models.StockMovement{
 			ProductID:    updated.ID,
 			SKU:          updated.SKU,
 			ProductName:  updated.Name,
-			ChangeQty:    addQty,
+			ChangeQty:    in.Quantity,
 			BalanceAfter: newStock,
+			CostPrice:    in.CostPrice,
+			Supplier:     supplier,
+			BatchNo:      strings.TrimSpace(in.BatchNo),
+			Inspector:    strings.TrimSpace(in.Inspector),
+			DocType:      docType,
 			Reason:       reason,
-			ReferenceID:  fmt.Sprintf("ADJ-%s-%s", time.Now().Format("150405"), strings.ToUpper(uuid.NewString()[:4])),
+			ReferenceID:  refID,
 			CreatedAt:    time.Now(),
 		}
 		return tx.Create(&mv).Error
@@ -496,6 +565,13 @@ func (s *OrderService) AdjustProductStock(productID uint, addQty int, reason str
 		return nil, err
 	}
 	return &updated, nil
+}
+
+func (s *OrderService) AdjustProductStockSimple(productID uint, addQty int, reason string) (*models.Product, error) {
+	return s.AdjustProductStock(productID, RestockInput{
+		Quantity: addQty,
+		Reason:   reason,
+	})
 }
 
 func (s *OrderService) GetOrders() ([]models.Order, error) {
@@ -1138,4 +1214,123 @@ func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
 
 	s.db.Order("created_at DESC, id DESC").Limit(50).Find(&stats.RecentMovements)
 	return stats, nil
+}
+
+// GetRolePermissions returns the granular permission settings for all roles.
+func (s *OrderService) GetRolePermissions() ([]models.RolePermission, error) {
+	var perms []models.RolePermission
+	if err := s.db.Order("role ASC").Find(&perms).Error; err != nil {
+		return nil, err
+	}
+	return perms, nil
+}
+
+// GetPermissionsForRole returns effective permissions for a single role.
+func (s *OrderService) GetPermissionsForRole(role string) models.RolePermission {
+	role = strings.ToUpper(strings.TrimSpace(role))
+	if role == "SUPERADMIN" {
+		return models.RolePermission{
+			Role:               "SUPERADMIN",
+			RoleName:           "ผู้บริหารสูงสุด (Superadmin)",
+			Description:        "เจ้าของระบบ สิทธิ์เต็มทุกฟังก์ชัน จัดการและกำหนดสิทธิ์ของทุกตำแหน่งได้",
+			CanCancelOrders:    true,
+			CanManageInventory: true,
+			CanConfirmPayment:  true,
+			CanExportData:      true,
+			UpdatedAt:          time.Now(),
+		}
+	}
+	var perm models.RolePermission
+	if err := s.db.Where("UPPER(role) = ?", role).First(&perm).Error; err == nil {
+		return perm
+	}
+	// Fallback safe defaults if not found in db
+	return models.RolePermission{
+		Role:               role,
+		RoleName:           role,
+		CanCancelOrders:    false,
+		CanManageInventory: false,
+		CanConfirmPayment:  false,
+		CanExportData:      true,
+	}
+}
+
+// UpdateRolePermission updates permission toggles for a role (SUPERADMIN only).
+func (s *OrderService) UpdateRolePermission(role string, in models.RolePermission) (*models.RolePermission, error) {
+	role = strings.ToUpper(strings.TrimSpace(role))
+	if role == "SUPERADMIN" {
+		return nil, errors.New("ไม่สามารถแก้ไขหรือลดสิทธิ์ของบทบาท SUPERADMIN ได้")
+	}
+	var existing models.RolePermission
+	if err := s.db.Where("UPPER(role) = ?", role).First(&existing).Error; err != nil {
+		// Create if not exists
+		existing = models.RolePermission{
+			Role:        role,
+			RoleName:    in.RoleName,
+			Description: in.Description,
+		}
+	}
+	existing.CanCancelOrders = in.CanCancelOrders
+	existing.CanManageInventory = in.CanManageInventory
+	existing.CanConfirmPayment = in.CanConfirmPayment
+	existing.CanExportData = in.CanExportData
+	existing.UpdatedAt = time.Now()
+	if err := s.db.Save(&existing).Error; err != nil {
+		return nil, err
+	}
+	return &existing, nil
+}
+
+// HasPermission checks in real-time whether a role has a specific capability.
+func (s *OrderService) HasPermission(role, action string) bool {
+	role = strings.ToUpper(strings.TrimSpace(role))
+	if role == "SUPERADMIN" {
+		return true
+	}
+	var perm models.RolePermission
+	if err := s.db.Where("UPPER(role) = ?", role).First(&perm).Error; err != nil {
+		return false
+	}
+	switch action {
+	case "cancel_orders":
+		return perm.CanCancelOrders
+	case "manage_inventory":
+		return perm.CanManageInventory
+	case "confirm_payment":
+		return perm.CanConfirmPayment
+	case "export_data":
+		return perm.CanExportData
+	default:
+		return false
+	}
+}
+
+// GetUsers returns all system users for SuperAdmin overview.
+func (s *OrderService) GetUsers() ([]models.User, error) {
+	var users []models.User
+	if err := s.db.Order("id ASC").Find(&users).Error; err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+// UpdateUserRole changes a user's assigned role.
+func (s *OrderService) UpdateUserRole(userID uint, newRole string) (*models.User, error) {
+	newRole = strings.ToUpper(strings.TrimSpace(newRole))
+	var user models.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return nil, errors.New("ไม่พบผู้ใช้งานที่ระบุ")
+	}
+	if user.Role == "SUPERADMIN" && newRole != "SUPERADMIN" {
+		var superCount int64
+		s.db.Model(&models.User{}).Where("role = ?", "SUPERADMIN").Count(&superCount)
+		if superCount <= 1 {
+			return nil, errors.New("ไม่สามารถเปลี่ยนบทบาทของ SUPERADMIN คนสุดท้ายได้")
+		}
+	}
+	user.Role = newRole
+	if err := s.db.Save(&user).Error; err != nil {
+		return nil, err
+	}
+	return &user, nil
 }

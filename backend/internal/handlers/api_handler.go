@@ -27,6 +27,10 @@ func NewAPIHandler(orderService *services.OrderService) *APIHandler {
 	}
 }
 
+func (h *APIHandler) OrderService() *services.OrderService {
+	return h.orderService
+}
+
 func (h *APIHandler) HealthCheck(c *gin.Context) {
 	driver, err := h.orderService.DBHealth()
 	dbStatus := "connected"
@@ -102,8 +106,14 @@ func (h *APIHandler) UpdateProduct(c *gin.Context) {
 }
 
 type restockRequest struct {
-	AddQuantity int    `json:"add_quantity" binding:"required"`
-	Reason      string `json:"reason"`
+	Quantity    int     `json:"quantity"`
+	AddQuantity int     `json:"add_quantity"` // backward compatibility
+	CostPrice   float64 `json:"cost_price"`
+	Supplier    string  `json:"supplier"`
+	PONumber    string  `json:"po_number"`
+	BatchNo     string  `json:"batch_no"`
+	Inspector   string  `json:"inspector"`
+	Reason      string  `json:"reason"`
 }
 
 func (h *APIHandler) AdjustProductStock(c *gin.Context) {
@@ -119,7 +129,24 @@ func (h *APIHandler) AdjustProductStock(c *gin.Context) {
 		return
 	}
 
-	product, err := h.orderService.AdjustProductStock(uint(idVal), req.AddQuantity, req.Reason)
+	qty := req.Quantity
+	if qty == 0 && req.AddQuantity != 0 {
+		qty = req.AddQuantity
+	}
+	if qty == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณาระบุจำนวนสินค้าที่ต้องการรับเข้าหรือปรับยอด"})
+		return
+	}
+
+	product, err := h.orderService.AdjustProductStock(uint(idVal), services.RestockInput{
+		Quantity:  qty,
+		CostPrice: req.CostPrice,
+		Supplier:  req.Supplier,
+		PONumber:  req.PONumber,
+		BatchNo:   req.BatchNo,
+		Inspector: req.Inspector,
+		Reason:    req.Reason,
+	})
 	if err != nil {
 		if errors.Is(err, services.ErrProductNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
@@ -591,6 +618,40 @@ type loginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
+type registerRequest struct {
+	FullName string `json:"full_name" binding:"required"`
+	Email    string `json:"email" binding:"required"`
+	Password string `json:"password" binding:"required"`
+	Role     string `json:"role"`
+}
+
+func (h *APIHandler) Register(c *gin.Context) {
+	var req registerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "กรุณากรอกชื่อ-นามสกุล อีเมล และรหัสผ่านให้ครบถ้วน"})
+		return
+	}
+
+	user, token, exp, err := h.orderService.RegisterUser(services.RegisterUserInput{
+		FullName: req.FullName,
+		Email:    req.Email,
+		Password: req.Password,
+		Role:     req.Role,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	perms := h.orderService.GetPermissionsForRole(user.Role)
+	c.JSON(http.StatusCreated, gin.H{
+		"token":       token,
+		"expires_at":  exp,
+		"user":        user,
+		"permissions": perms,
+	})
+}
+
 func (h *APIHandler) Login(c *gin.Context) {
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -608,10 +669,12 @@ func (h *APIHandler) Login(c *gin.Context) {
 		return
 	}
 
+	perms := h.orderService.GetPermissionsForRole(user.Role)
 	c.JSON(http.StatusOK, gin.H{
-		"token":      token,
-		"expires_at": exp,
-		"user":       user,
+		"token":       token,
+		"expires_at":  exp,
+		"user":        user,
+		"permissions": perms,
 	})
 }
 
@@ -626,5 +689,65 @@ func (h *APIHandler) GetCurrentUser(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "ไม่พบข้อมูลผู้ใช้งาน"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"user": user})
+	perms := h.orderService.GetPermissionsForRole(user.Role)
+	c.JSON(http.StatusOK, gin.H{
+		"user":        user,
+		"permissions": perms,
+	})
+}
+
+func (h *APIHandler) GetRolePermissions(c *gin.Context) {
+	perms, err := h.orderService.GetRolePermissions()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"permissions": perms})
+}
+
+func (h *APIHandler) UpdateRolePermission(c *gin.Context) {
+	role := c.Param("role")
+	var req models.RolePermission
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	updated, err := h.orderService.UpdateRolePermission(role, req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"permission": updated})
+}
+
+func (h *APIHandler) GetUsers(c *gin.Context) {
+	users, err := h.orderService.GetUsers()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"users": users})
+}
+
+type updateUserRoleRequest struct {
+	Role string `json:"role" binding:"required"`
+}
+
+func (h *APIHandler) UpdateUserRole(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user id"})
+		return
+	}
+	var req updateUserRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	updated, err := h.orderService.UpdateUserRole(uint(idVal), req.Role)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"user": updated})
 }

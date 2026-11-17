@@ -110,6 +110,73 @@ func VerifyJWT(tokenStr string) (*JWTClaims, error) {
 	return &claims, nil
 }
 
+type RegisterUserInput struct {
+	FullName string `json:"full_name"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Role     string `json:"role"`
+}
+
+func (s *OrderService) RegisterUser(input RegisterUserInput) (*models.User, string, time.Time, error) {
+	name := strings.TrimSpace(input.FullName)
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	password := strings.TrimSpace(input.Password)
+
+	if name == "" {
+		return nil, "", time.Time{}, errors.New("กรุณากรอกชื่อ-นามสกุล")
+	}
+	if email == "" || !strings.Contains(email, "@") || !strings.Contains(email, ".") {
+		return nil, "", time.Time{}, errors.New("กรุณากรอกที่อยู่อีเมลให้ถูกต้อง")
+	}
+	if len(password) < 6 {
+		return nil, "", time.Time{}, errors.New("รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร")
+	}
+
+	// Check for duplicate email
+	var count int64
+	s.db.Model(&models.User{}).Where("LOWER(email) = ?", email).Count(&count)
+	if count > 0 {
+		return nil, "", time.Time{}, errors.New("อีเมลนี้ถูกลงทะเบียนใช้งานในระบบแล้ว กรุณาเข้าสู่ระบบ")
+	}
+
+	// Determine role: If first user in DB, promote to SUPERADMIN; otherwise default to STAFF (or requested role if valid)
+	var totalUsers int64
+	s.db.Model(&models.User{}).Count(&totalUsers)
+
+	role := "STAFF"
+	if totalUsers == 0 {
+		role = "SUPERADMIN"
+	} else if input.Role != "" {
+		upperRole := strings.ToUpper(strings.TrimSpace(input.Role))
+		if upperRole == "STAFF" || upperRole == "VIEWER" || upperRole == "ADMIN" {
+			role = upperRole
+		}
+	}
+
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, "", time.Time{}, fmt.Errorf("เข้ารหัสรหัสผ่านไม่สำเร็จ: %w", err)
+	}
+
+	user := models.User{
+		Email:        email,
+		PasswordHash: hash,
+		FullName:     name,
+		Role:         role,
+	}
+
+	if err := s.db.Create(&user).Error; err != nil {
+		return nil, "", time.Time{}, fmt.Errorf("บันทึกข้อมูลผู้ใช้ไม่สำเร็จ: %w", err)
+	}
+
+	token, exp, err := GenerateJWT(user)
+	if err != nil {
+		return nil, "", time.Time{}, err
+	}
+
+	return &user, token, exp, nil
+}
+
 func (s *OrderService) AuthenticateUser(email, password string) (*models.User, string, time.Time, error) {
 	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
 	if normalizedEmail == "" || password == "" {
