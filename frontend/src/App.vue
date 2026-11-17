@@ -250,6 +250,12 @@ const activeInboxMessage = computed(() =>
   inboxMessages.value.find((m) => m.id === activeInboxId.value)
 )
 
+const activeProcessedOrder = computed(() => {
+  const ordNum = activeInboxMessage.value?.order_number
+  if (!ordNum) return null
+  return orders.value.find((o) => o.order_number === ordNum) || null
+})
+
 const pendingInboxCount = computed(
   () => inboxMessages.value.filter((m) => m.status === 'PENDING').length
 )
@@ -760,6 +766,12 @@ async function pollLiveInbox() {
           await loadAllData()
           if (draftOrder.value) recalculateDraftTotals()
           successBanner.value = `${updatedActive.sender_name} แจ้งยกเลิกคำสั่งซื้อผ่าน LINE OA แล้ว`
+          return
+        }
+        if (updatedActive.status !== currentActive.status && updatedActive.status === 'PROCESSED') {
+          await loadAllData()
+          if (draftOrder.value) recalculateDraftTotals()
+          successBanner.value = `${updatedActive.sender_name} กดยืนยันรายการทาง LINE แล้ว (ออกบิล ${updatedActive.order_number} และส่งช่องทางชำระเงินให้ลูกค้าแล้ว)`
           return
         }
       }
@@ -1567,6 +1579,49 @@ onUnmounted(() => {
                     ปลายทาง
                   </button>
                 </div>
+              </div>
+
+              <!-- Payment Status Card (when chat is already PROCESSED into an Order) -->
+              <div
+                v-if="activeInboxMessage?.status === 'PROCESSED' && activeProcessedOrder"
+                class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs"
+              >
+                <div class="flex items-center gap-2">
+                  <span class="font-medium text-slate-600">การชำระเงิน:</span>
+                  <span
+                    v-if="activeProcessedOrder.payment_status === 'PAID'"
+                    class="rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800"
+                  >
+                    ชำระเงินแล้ว
+                  </span>
+                  <span
+                    v-else-if="activeProcessedOrder.payment_status === 'SLIP_UPLOADED'"
+                    class="rounded-full bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-700"
+                  >
+                    แจ้งโอนแล้ว (รอตรวจสลิป)
+                  </span>
+                  <span
+                    v-else-if="activeProcessedOrder.payment_status === 'CREDIT'"
+                    class="rounded-full bg-slate-200/80 px-2.5 py-0.5 font-medium text-slate-700"
+                  >
+                    เครดิต 30 วัน
+                  </span>
+                  <span
+                    v-else
+                    class="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900"
+                  >
+                    รอโอนชำระเงิน
+                  </span>
+                </div>
+
+                <button
+                  v-if="activeProcessedOrder.status !== 'CANCELLED' && activeProcessedOrder.payment_status !== 'PAID'"
+                  type="button"
+                  @click="handleConfirmPayment(activeProcessedOrder.id)"
+                  class="rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700"
+                >
+                  ยืนยันรับเงินแล้ว
+                </button>
               </div>
 
               <div class="space-y-1.5 text-sm">

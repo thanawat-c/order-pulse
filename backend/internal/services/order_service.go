@@ -437,7 +437,8 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 	}
 
 	// Proactively push confirmation receipt to customer's LINE if linked to a LINE userId
-	if req.InboxMessageID > 0 {
+	// (Skip push if confirmed directly from LINE webhook reply to avoid duplicate message)
+	if req.InboxMessageID > 0 && !strings.Contains(req.Notes, "[LINE_SELF_CONFIRMED]") {
 		var linkedMsg models.ChatMessage
 		if err := s.db.First(&linkedMsg, req.InboxMessageID).Error; err == nil && linkedMsg.LineUserID != "" {
 			go func(uid string, ord models.Order) {
@@ -854,6 +855,85 @@ func (s *OrderService) CancelCustomerLatestOrderOrChat(senderName, lineUserID st
 	}
 
 	return "ไม่พบรายการคำสั่งซื้อที่ค้างอยู่ของท่านในขณะนี้ครับ หากต้องการสั่งซื้อสินค้าสามารถพิมพ์รายการส่งมาได้เลยครับ", nil
+}
+
+// ConfirmCustomerPendingChatFromLine handles when a customer taps "✅ ยืนยันตามนี้" in LINE.
+// If all items are in stock, it automatically confirms the order, reserves stock, and returns the invoice + payment instructions.
+func (s *OrderService) ConfirmCustomerPendingChatFromLine(senderName, lineUserID string) (string, bool, error) {
+	senderName = strings.TrimSpace(senderName)
+	lineUserID = strings.TrimSpace(lineUserID)
+
+	var pendingMsg models.ChatMessage
+	qPending := s.db.Where("status = ?", "PENDING")
+	if lineUserID != "" {
+		qPending = qPending.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qPending = qPending.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qPending.Order("created_at DESC, id DESC").First(&pendingMsg).Error; err != nil {
+		// Check if already confirmed and waiting for payment
+		var procMsg models.ChatMessage
+		qProc := s.db.Where("status = ? AND order_number <> ''", "PROCESSED")
+		if lineUserID != "" {
+			qProc = qProc.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+		} else {
+			qProc = qProc.Where("LOWER(sender_name) = LOWER(?)", senderName)
+		}
+		if err2 := qProc.Order("created_at DESC, id DESC").First(&procMsg).Error; err2 == nil {
+			var existingOrd models.Order
+			if err3 := s.db.Preload("Items").Where("order_number = ?", procMsg.OrderNumber).First(&existingOrd).Error; err3 == nil {
+				return FormatLineConfirmedOrderPush(&existingOrd), true, nil
+			}
+		}
+		return "ไม่พบรายการคำสั่งซื้อที่รอยืนยันครับ สามารถพิมพ์รายการสินค้าเพื่อสั่งซื้อใหม่ได้เลยครับ", false, nil
+	}
+
+	draft, err := s.ParseChatOrder(pendingMsg.RawText)
+	if err != nil || len(draft.Items) == 0 {
+		return "🙏 รับทราบครับ เจ้าหน้าที่กำลังตรวจสอบรายการสินค้าและสรุปยอดชำระเงินให้สักครู่ครับ", false, nil
+	}
+
+	if draft.HasStockWarnings || len(draft.UnmatchedItems) > 0 {
+		return "⏳ รับทราบการยืนยันครับ เนื่องจากมีบางรายการที่ต้องให้เจ้าหน้าที่ตรวจสอบสต็อก/เทียบสินค้าเพิ่มเติม เจ้าหน้าที่กำลังดำเนินการและส่งยอดชำระเงินให้สักครู่ครับ", false, nil
+	}
+
+	itemsInput := make([]ConfirmOrderItemInput, 0, len(draft.Items))
+	for _, it := range draft.Items {
+		itemsInput = append(itemsInput, ConfirmOrderItemInput{
+			ProductID:       it.MatchedProduct.ID,
+			Quantity:        it.RequestedQty,
+			OriginalRawText: it.OriginalText,
+			MatchConfidence: it.MatchConfidence,
+		})
+	}
+
+	custName := draft.CustomerName
+	if custName == "" || strings.Contains(custName, "ลูกค้าสั่งซื้อผ่านแชท") {
+		custName = pendingMsg.SenderName
+	}
+
+	confirmedOrd, _, err := s.ConfirmOrder(ConfirmOrderRequest{
+		IdempotencyKey:    fmt.Sprintf("LINE-CONFIRM-%d", pendingMsg.ID),
+		InboxMessageID:    pendingMsg.ID,
+		CustomerName:      custName,
+		CustomerCompany:   draft.CustomerCompany,
+		CustomerPhone:     draft.CustomerPhone,
+		ShippingAddress:   draft.ShippingAddress,
+		TaxID:             draft.TaxID,
+		NeedsTaxInvoice:   draft.NeedsTaxInvoice,
+		SourceChannel:     pendingMsg.Channel,
+		RawChatText:       pendingMsg.RawText,
+		ExtractionEngine:  draft.ExtractionEngine,
+		ExtractionLatency: draft.ExtractionLatency,
+		PaymentMethod:     "TRANSFER",
+		Notes:             strings.TrimSpace(draft.Notes + " [LINE_SELF_CONFIRMED]"),
+		Items:             itemsInput,
+	})
+	if err != nil {
+		return "⏳ เจ้าหน้าที่กำลังตรวจสอบสต็อกและออกบิลชำระเงินให้สักครู่ครับ", false, nil
+	}
+
+	return FormatLineConfirmedOrderPush(confirmedOrd), true, nil
 }
 
 func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {

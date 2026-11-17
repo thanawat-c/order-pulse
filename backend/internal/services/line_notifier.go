@@ -138,6 +138,40 @@ func SendLineReplyMessage(replyToken, text string, withQuickActions ...bool) err
 }
 
 // SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
+
+// SendLineReplyConfirmedOrder replies with the confirmed invoice and attaches the payment Quick Reply buttons ("💸 แจ้งชำระเงิน/สลิป").
+func SendLineReplyConfirmedOrder(replyToken, text string) error {
+	token := getLineAccessToken()
+	if token == "" || strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
+		return nil
+	}
+
+	msgObj := map[string]any{
+		"type":       "text",
+		"text":       text,
+		"quickReply": confirmedOrderQuickReply(),
+	}
+	payload := map[string]any{
+		"replyToken": replyToken,
+		"messages":   []map[string]any{msgObj},
+	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequest("POST", "https://api.line.me/v2/bot/message/reply", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := lineHTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return nil
+}
+
+// SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
 func SendLinePushMessage(lineUserID, text string, withQuickActions ...bool) error {
 	token := getLineAccessToken()
 	if token == "" || strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
@@ -176,6 +210,8 @@ func SendLinePushMessage(lineUserID, text string, withQuickActions ...bool) erro
 	defer resp.Body.Close()
 	return nil
 }
+
+// SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
 
 // IsCustomerWholeOrderCancelText detects when a customer taps the Quick Reply cancel button
 // or types a message to cancel their entire order on LINE (e.g. "ขอยกเลิกคำสั่งซื้อ", "ยกเลิกออเดอร์", "ยกเลิกครับ").

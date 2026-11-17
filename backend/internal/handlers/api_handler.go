@@ -473,13 +473,18 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					continue
 				}
 
-				// Handle conversational Quick Reply helper buttons without creating empty/unmatched orders
+				// Handle conversational Quick Reply helper buttons
 				trimmedIn := strings.TrimSpace(ev.Message.Text)
 				if trimmedIn == "ยืนยันรายการตามนี้ครับ" {
+					replyText, isConfirmed, _ := h.orderService.ConfirmCustomerPendingChatFromLine(sender, ev.Source.UserID)
 					if ev.ReplyToken != "" {
-						go func(replyTok string) {
-							_ = services.SendLineReplyMessage(replyTok, "🙏 รับทราบการยืนยันรายการครับ เจ้าหน้าที่กำลังออกบิลและตัดสต็อกให้สักครู่ครับ", false)
-						}(ev.ReplyToken)
+						go func(replyTok, msgText string, confirmed bool) {
+							if confirmed {
+								_ = services.SendLineReplyConfirmedOrder(replyTok, msgText)
+							} else {
+								_ = services.SendLineReplyMessage(replyTok, msgText, false)
+							}
+						}(ev.ReplyToken, replyText, isConfirmed)
 					}
 					continue
 				}
