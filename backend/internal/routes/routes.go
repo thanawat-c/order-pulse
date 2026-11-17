@@ -77,6 +77,7 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.PUT("/inbox/:id", handler.UpdateInboxMessage)
 			protected.POST("/inbox/:id/cancel", handler.CancelInboxMessage)
 			protected.POST("/inbox/:id/reopen", handler.ReopenInboxMessage)
+			protected.POST("/inbox/:id/notify-draft", handler.NotifyDraftToCustomerLine)
 		}
 	}
 

@@ -18,43 +18,92 @@ func getLineAccessToken() string {
 	return strings.TrimSpace(os.Getenv("LINE_CHANNEL_ACCESS_TOKEN"))
 }
 
-func draftOrderQuickReply() map[string]any {
-	return map[string]any{
-		"items": []map[string]any{
-			{
+// BuildDraftQuickReply dynamically builds context-aware Quick Reply buttons for a draft order:
+// - If stock has issues (out-of-stock or insufficient), surfaces 1-tap resolution buttons ("🔄 ใช้รุ่นทดแทน", "📦 เอาเท่าที่มี", "✂️ ตัดตัวที่หมดออก").
+// - If all items are ready in stock, surfaces "✅ ยืนยันตามนี้" as the primary action.
+func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
+	var items []map[string]any
+
+	if draft != nil && draft.HasStockWarnings {
+		hasSubstitute := false
+		hasPartialStock := false
+		for _, it := range draft.Items {
+			if it.StockStatus != "IN_STOCK" {
+				if it.SubstituteProduct != nil {
+					hasSubstitute = true
+				}
+				if it.AvailableStock > 0 && it.AvailableStock < it.RequestedQty {
+					hasPartialStock = true
+				}
+			}
+		}
+		if hasSubstitute {
+			items = append(items, map[string]any{
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "✅ ยืนยันตามนี้",
-					"text":  "ยืนยันรายการตามนี้ครับ",
+					"label": "🔄 ใช้สินค้ารุ่นทดแทน",
+					"text":  "รับสินค้ารุ่นทดแทนครับ",
 				},
+			})
+		}
+		if hasPartialStock {
+			items = append(items, map[string]any{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "📦 เอาเท่าที่มีในสต็อก",
+					"text":  "รับจำนวนเท่าที่มีในสต็อกครับ",
+				},
+			})
+		}
+		items = append(items, map[string]any{
+			"type": "action",
+			"action": map[string]string{
+				"type":  "message",
+				"label": "✂️ ตัดตัวที่ของหมดออก",
+				"text":  "ตัดรายการที่ของหมดออกครับ",
 			},
-			{
-				"type": "action",
-				"action": map[string]string{
-					"type":  "message",
-					"label": "➕ สั่งสินค้าเพิ่ม",
-					"text":  "ต้องการสั่งสินค้าเพิ่มครับ",
-				},
+		})
+	} else {
+		items = append(items, map[string]any{
+			"type": "action",
+			"action": map[string]string{
+				"type":  "message",
+				"label": "✅ ยืนยันตามนี้",
+				"text":  "ยืนยันรายการตามนี้ครับ",
 			},
-			{
-				"type": "action",
-				"action": map[string]string{
-					"type":  "message",
-					"label": "🧾 ขอใบกำกับภาษี",
-					"text":  "ขอใบกำกับภาษีด้วยครับ",
-				},
-			},
-			{
-				"type": "action",
-				"action": map[string]string{
-					"type":  "message",
-					"label": "❌ ขอยกเลิกออเดอร์",
-					"text":  "ขอยกเลิกคำสั่งซื้อ",
-				},
+		})
+	}
+
+	items = append(items,
+		map[string]any{
+			"type": "action",
+			"action": map[string]string{
+				"type":  "message",
+				"label": "➕ สั่งสินค้าเพิ่ม",
+				"text":  "ต้องการสั่งสินค้าเพิ่มครับ",
 			},
 		},
-	}
+		map[string]any{
+			"type": "action",
+			"action": map[string]string{
+				"type":  "message",
+				"label": "🧾 ขอใบกำกับภาษี",
+				"text":  "ขอใบกำกับภาษีด้วยครับ",
+			},
+		},
+		map[string]any{
+			"type": "action",
+			"action": map[string]string{
+				"type":  "message",
+				"label": "❌ ขอยกเลิกออเดอร์",
+				"text":  "ขอยกเลิกคำสั่งซื้อ",
+			},
+		},
+	)
+
+	return map[string]any{"items": items}
 }
 
 func confirmedOrderQuickReply() map[string]any {
@@ -72,16 +121,16 @@ func confirmedOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🧾 ขอใบกำกับภาษี",
-					"text":  "ขอใบกำกับภาษีด้วยครับ",
+					"label": "🔍 เช็คสถานะบิล",
+					"text":  "เช็คสถานะคำสั่งซื้อครับ",
 				},
 			},
 			{
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "📦 สั่งซื้อรอบใหม่",
-					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
+					"label": "🧾 ขอใบกำกับภาษี",
+					"text":  "ขอใบกำกับภาษีด้วยครับ",
 				},
 			},
 			{
@@ -96,122 +145,225 @@ func confirmedOrderQuickReply() map[string]any {
 	}
 }
 
-// SendLineReplyMessage sends an immediate reply to a LINE webhook event using its replyToken,
-// attaching balanced Quick Reply action buttons for the customer.
-func SendLineReplyMessage(replyToken, text string, withQuickActions ...bool) error {
+func postPaymentQuickReply() map[string]any {
+	return map[string]any{
+		"items": []map[string]any{
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "🔍 เช็คสถานะบิล",
+					"text":  "เช็คสถานะคำสั่งซื้อครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "📦 สั่งซื้อรอบใหม่",
+					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
+				},
+			},
+		},
+	}
+}
+
+func sendLineJSON(url string, payload map[string]any) error {
 	token := getLineAccessToken()
-	if token == "" || strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
+	if token == "" {
 		return nil
 	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequest("POST", url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
 
+	resp, err := lineHTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return nil
+}
+
+// SendLineReplyWithDraft sends a draft summary reply with context-aware Quick Reply buttons based on stock availability.
+func SendLineReplyWithDraft(replyToken string, draft *ParseOrderResult) error {
+	if strings.TrimSpace(replyToken) == "" {
+		return nil
+	}
+	text := FormatLineDraftReply(draft)
+	msgObj := map[string]any{
+		"type":       "text",
+		"text":       text,
+		"quickReply": BuildDraftQuickReply(draft),
+	}
+	return sendLineJSON("https://api.line.me/v2/bot/message/reply", map[string]any{
+		"replyToken": replyToken,
+		"messages":   []map[string]any{msgObj},
+	})
+}
+
+// SendLinePushWithDraft pushes an updated draft order summary from the admin web UI to the customer's LINE.
+func SendLinePushWithDraft(lineUserID string, draft *ParseOrderResult) error {
+	if strings.TrimSpace(lineUserID) == "" {
+		return nil
+	}
+	text := FormatLineDraftReply(draft)
+	msgObj := map[string]any{
+		"type":       "text",
+		"text":       text,
+		"quickReply": BuildDraftQuickReply(draft),
+	}
+	return sendLineJSON("https://api.line.me/v2/bot/message/push", map[string]any{
+		"to":       lineUserID,
+		"messages": []map[string]any{msgObj},
+	})
+}
+
+// SendLineReplyMessage sends an immediate reply to a LINE webhook event using its replyToken.
+func SendLineReplyMessage(replyToken, text string, withQuickActions ...bool) error {
+	if strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
+		return nil
+	}
 	showActions := true
 	if len(withQuickActions) > 0 {
 		showActions = withQuickActions[0]
 	}
-
 	msgObj := map[string]any{
 		"type": "text",
 		"text": text,
 	}
 	if showActions {
-		msgObj["quickReply"] = draftOrderQuickReply()
+		msgObj["quickReply"] = BuildDraftQuickReply(nil)
+	} else {
+		msgObj["quickReply"] = postPaymentQuickReply()
 	}
-
-	payload := map[string]any{
+	return sendLineJSON("https://api.line.me/v2/bot/message/reply", map[string]any{
 		"replyToken": replyToken,
 		"messages":   []map[string]any{msgObj},
-	}
-	body, _ := json.Marshal(payload)
-	req, err := http.NewRequest("POST", "https://api.line.me/v2/bot/message/reply", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-
-	resp, err := lineHTTPClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return nil
+	})
 }
-
-// SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
 
 // SendLineReplyConfirmedOrder replies with the confirmed invoice and attaches the payment Quick Reply buttons ("💸 แจ้งชำระเงิน/สลิป").
 func SendLineReplyConfirmedOrder(replyToken, text string) error {
-	token := getLineAccessToken()
-	if token == "" || strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(replyToken) == "" || strings.TrimSpace(text) == "" {
 		return nil
 	}
-
 	msgObj := map[string]any{
 		"type":       "text",
 		"text":       text,
 		"quickReply": confirmedOrderQuickReply(),
 	}
-	payload := map[string]any{
+	return sendLineJSON("https://api.line.me/v2/bot/message/reply", map[string]any{
 		"replyToken": replyToken,
 		"messages":   []map[string]any{msgObj},
-	}
-	body, _ := json.Marshal(payload)
-	req, err := http.NewRequest("POST", "https://api.line.me/v2/bot/message/reply", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-
-	resp, err := lineHTTPClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return nil
+	})
 }
 
 // SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
 func SendLinePushMessage(lineUserID, text string, withQuickActions ...bool) error {
-	token := getLineAccessToken()
-	if token == "" || strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
 		return nil
 	}
-
 	showActions := false
 	if len(withQuickActions) > 0 {
 		showActions = withQuickActions[0]
 	}
-
 	msgObj := map[string]any{
 		"type": "text",
 		"text": text,
 	}
 	if showActions {
 		msgObj["quickReply"] = confirmedOrderQuickReply()
+	} else {
+		msgObj["quickReply"] = postPaymentQuickReply()
 	}
-
-	payload := map[string]any{
+	return sendLineJSON("https://api.line.me/v2/bot/message/push", map[string]any{
 		"to":       lineUserID,
 		"messages": []map[string]any{msgObj},
-	}
-	body, _ := json.Marshal(payload)
-	req, err := http.NewRequest("POST", "https://api.line.me/v2/bot/message/push", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-
-	resp, err := lineHTTPClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return nil
+	})
 }
 
-// SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
+// IsCustomerConfirmOrderText detects when a customer taps "✅ ยืนยันตามนี้" or types natural confirmation in LINE.
+func IsCustomerConfirmOrderText(raw string) bool {
+	cleaned := strings.ToLower(strings.TrimSpace(raw))
+	exactPhrases := []string{
+		"ยืนยันรายการตามนี้ครับ",
+		"ยืนยันรายการตามนี้ค่ะ",
+		"ยืนยันตามนี้ครับ",
+		"ยืนยันตามนี้ค่ะ",
+		"ยืนยันตามนี้",
+		"ยืนยันคำสั่งซื้อ",
+		"ยืนยันออเดอร์",
+		"ยืนยันครับ",
+		"ยืนยันค่ะ",
+		"ยืนยัน",
+		"เอาตามนี้ครับ",
+		"เอาตามนี้ค่ะ",
+		"เอาตามนี้เลย",
+		"เอาตามนี้",
+		"ตกลงตามนี้",
+		"ตกลงครับ",
+		"ตกลงค่ะ",
+		"โอเคตามนี้",
+		"โอเคครับ",
+		"โอเคค่ะ",
+		"คอนเฟิร์มครับ",
+		"คอนเฟิร์มค่ะ",
+		"คอนเฟิร์ม",
+		"confirm",
+		"ok ครับ",
+		"ok ค่ะ",
+		"ok",
+	}
+	for _, p := range exactPhrases {
+		if cleaned == p {
+			return true
+		}
+	}
+	return false
+}
+
+// IsCustomerStockResolutionText detects when a customer taps one of the stock-resolution Quick Reply buttons on LINE.
+func IsCustomerStockResolutionText(raw string) (string, bool) {
+	cleaned := strings.ToLower(strings.TrimSpace(raw))
+	switch {
+	case cleaned == "รับสินค้ารุ่นทดแทนครับ" || strings.Contains(cleaned, "ใช้สินค้ารุ่นทดแทน") || strings.Contains(cleaned, "เอารุ่นทดแทน") || strings.Contains(cleaned, "เอาตัวแทน"):
+		return "SWAP_SUBSTITUTE", true
+	case cleaned == "รับจำนวนเท่าที่มีในสต็อกครับ" || strings.Contains(cleaned, "เอาเท่าที่มี"):
+		return "ADJUST_AVAILABLE", true
+	case cleaned == "ตัดรายการที่ของหมดออกครับ" || strings.Contains(cleaned, "ตัดรายการที่ของหมด") || strings.Contains(cleaned, "ตัดตัวที่หมดออก"):
+		return "REMOVE_OUT_OF_STOCK", true
+	default:
+		return "", false
+	}
+}
+
+// IsCustomerStatusCheckText detects when a customer asks to check their order/payment status in LINE.
+func IsCustomerStatusCheckText(raw string) bool {
+	cleaned := strings.ToLower(strings.TrimSpace(raw))
+	phrases := []string{
+		"เช็คสถานะคำสั่งซื้อครับ",
+		"เช็คสถานะคำสั่งซื้อ",
+		"เช็คสถานะบิล",
+		"เช็คสถานะออเดอร์",
+		"เช็คสถานะ",
+		"สถานะคำสั่งซื้อ",
+		"สถานะออเดอร์",
+		"สถานะบิล",
+		"เช็คบิล",
+		"ตามออเดอร์",
+	}
+	for _, p := range phrases {
+		if cleaned == p || strings.HasPrefix(cleaned, p) {
+			return true
+		}
+	}
+	return false
+}
 
 // IsCustomerWholeOrderCancelText detects when a customer taps the Quick Reply cancel button
 // or types a message to cancel their entire order on LINE (e.g. "ขอยกเลิกคำสั่งซื้อ", "ยกเลิกออเดอร์", "ยกเลิกครับ").
@@ -262,14 +414,15 @@ func formatMoney(val float64) string {
 	return fmt.Sprintf("%s.%02d", string(out), cents)
 }
 
-// FormatLineDraftReply builds an automatic acknowledgement reply when a customer sends an order in LINE.
+// FormatLineDraftReply builds an automatic acknowledgement reply when a customer sends an order in LINE,
+// including real-time stock warnings and substitute suggestions!
 func FormatLineDraftReply(draft *ParseOrderResult) string {
 	if draft == nil || (len(draft.Items) == 0 && len(draft.UnmatchedItems) == 0) {
 		return "รับข้อความของคุณเรียบร้อยแล้วครับ เจ้าหน้าที่กำลังตรวจสอบรายการให้สักครู่ครับ"
 	}
 
 	var sb strings.Builder
-	sb.WriteString("📋 รับรายการสั่งซื้อเรียบร้อยแล้วครับ\n")
+	sb.WriteString("📋 สรุปรายการสั่งซื้อเบื้องต้น\n")
 	sb.WriteString("━━━━━━━━━━━━━━\n")
 
 	for idx, it := range draft.Items {
@@ -280,10 +433,34 @@ func FormatLineDraftReply(draft *ParseOrderResult) string {
 			it.MatchedProduct.Unit,
 			formatMoney(it.LineTotal),
 		))
+		if it.StockStatus == "OUT_OF_STOCK" {
+			sb.WriteString("   ⚠️ สินค้าหมดชั่วคราว\n")
+			if it.SubstituteProduct != nil {
+				sb.WriteString(fmt.Sprintf("   💡 มีรุ่นทดแทนพร้อมส่ง: %s (฿%s/%s)\n",
+					it.SubstituteProduct.Name,
+					formatMoney(it.SubstituteProduct.UnitPrice),
+					it.SubstituteProduct.Unit,
+				))
+			}
+		} else if it.StockStatus == "INSUFFICIENT_STOCK" {
+			sb.WriteString(fmt.Sprintf("   ⚠️ สต็อกมีเพียง %d %s (ต้องการ %d %s)\n",
+				it.AvailableStock,
+				it.MatchedProduct.Unit,
+				it.RequestedQty,
+				it.MatchedProduct.Unit,
+			))
+			if it.SubstituteProduct != nil {
+				sb.WriteString(fmt.Sprintf("   💡 รุ่นทดแทน: %s (คงเหลือ %d %s)\n",
+					it.SubstituteProduct.Name,
+					it.SubstituteProduct.Stock,
+					it.SubstituteProduct.Unit,
+				))
+			}
+		}
 	}
 
 	if len(draft.UnmatchedItems) > 0 {
-		sb.WriteString("\nรายการที่รอเจ้าหน้าที่ตรวจสอบเพิ่มเติม:\n")
+		sb.WriteString("\n🔍 รายการที่รอเจ้าหน้าที่เทียบชื่อสินค้า:\n")
 		for _, u := range draft.UnmatchedItems {
 			sb.WriteString(fmt.Sprintf("• %s\n", u))
 		}
@@ -293,11 +470,18 @@ func FormatLineDraftReply(draft *ParseOrderResult) string {
 		sb.WriteString("━━━━━━━━━━━━━━\n")
 		sb.WriteString(fmt.Sprintf("ยอดรวมเบื้องต้น (รวม VAT 7%%): ฿%s\n", formatMoney(draft.GrandTotal)))
 	}
-	sb.WriteString("⏳ เจ้าหน้าที่กำลังตรวจสอบสต็อกและยืนยันบิลให้สักครู่ครับ")
+
+	if draft.HasStockWarnings {
+		sb.WriteString("👉 เลือกปุ่มด้านล่างเพื่อใช้รุ่นทดแทน, ปรับจำนวนตามสต็อก, หรือตัดรายการที่หมดออกได้เลยครับ")
+	} else if len(draft.UnmatchedItems) > 0 {
+		sb.WriteString("⏳ รอเจ้าหน้าที่ตรวจสอบรายการเพิ่มเติมสักครู่ครับ")
+	} else {
+		sb.WriteString("👉 กดปุ่ม '✅ ยืนยันตามนี้' ด้านล่างเพื่อออกบิลและตัดสต็อกได้ทันทีครับ")
+	}
 	return sb.String()
 }
 
-// FormatLineConfirmedOrderPush builds the confirmation receipt sent to LINE when the admin confirms the order.
+// FormatLineConfirmedOrderPush builds the confirmation receipt sent to LINE when the order is confirmed.
 func FormatLineConfirmedOrderPush(order *models.Order) string {
 	if order == nil {
 		return ""
@@ -340,20 +524,6 @@ func FormatLinePaymentConfirmedPush(order *models.Order) string {
 	return fmt.Sprintf("💚 ตรวจสอบยอดชำระเงินเรียบร้อยแล้ว\nเลขที่บิล: %s\nยอดรับชำระ: ฿%s\nสถานะ: ชำระเงินครบถ้วน (กำลังจัดส่งสินค้า)\nขอบคุณที่ใช้บริการครับ 🙏", order.OrderNumber, formatMoney(order.GrandTotal))
 }
 
-// IsCustomerPaymentNotifyText detects when a customer notifies payment or transfer in LINE.
-func IsCustomerPaymentNotifyText(raw string) bool {
-	cleaned := strings.ToLower(strings.TrimSpace(raw))
-	keywords := []string{
-		"แจ้งชำระเงิน", "แจ้งโอน", "โอนแล้ว", "โอนเงินแล้ว", "จ่ายแล้ว", "ส่งสลิป", "แนบสลิป",
-	}
-	for _, kw := range keywords {
-		if strings.Contains(cleaned, kw) {
-			return true
-		}
-	}
-	return false
-}
-
 // FormatLineCancelledOrderPush builds a notification sent to LINE when an order is cancelled.
 func FormatLineCancelledOrderPush(order *models.Order, reason string) string {
 	if order == nil {
@@ -368,3 +538,16 @@ func FormatLineCancelledOrderPush(order *models.Order, reason string) string {
 	return sb.String()
 }
 
+// IsCustomerPaymentNotifyText detects when a customer notifies payment or transfer in LINE.
+func IsCustomerPaymentNotifyText(raw string) bool {
+	cleaned := strings.ToLower(strings.TrimSpace(raw))
+	keywords := []string{
+		"แจ้งชำระเงิน", "แจ้งโอน", "โอนแล้ว", "โอนเงินแล้ว", "จ่ายแล้ว", "ส่งสลิป", "แนบสลิป",
+	}
+	for _, kw := range keywords {
+		if strings.Contains(cleaned, kw) {
+			return true
+		}
+	}
+	return false
+}

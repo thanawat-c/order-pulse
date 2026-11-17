@@ -322,6 +322,19 @@ function getInitial(name: string): string {
 
 async function handleCopyDraftForLine() {
   if (!draftOrder.value) return
+  if (activeInboxMessage.value?.line_user_id && activeInboxId.value) {
+    try {
+      await api.notifyDraftToLine(activeInboxId.value)
+      copiedDraftLine.value = true
+      successBanner.value = `ส่งสรุปรายการสั่งซื้อเข้า LINE ของ ${activeInboxMessage.value.sender_name} เรียบร้อยแล้ว`
+      setTimeout(() => {
+        copiedDraftLine.value = false
+      }, 2000)
+      return
+    } catch {
+      // Fallback to clipboard copy
+    }
+  }
   await navigator.clipboard.writeText(buildLineDraftSummary(draftOrder.value))
   copiedDraftLine.value = true
   setTimeout(() => {
@@ -766,6 +779,12 @@ async function pollLiveInbox() {
           await loadAllData()
           if (draftOrder.value) recalculateDraftTotals()
           successBanner.value = `${updatedActive.sender_name} แจ้งยกเลิกคำสั่งซื้อผ่าน LINE OA แล้ว`
+          return
+        }
+        if (updatedActive.status !== currentActive.status && updatedActive.status === 'PROCESSED') {
+          await loadAllData()
+          if (draftOrder.value) recalculateDraftTotals()
+          successBanner.value = `${updatedActive.sender_name} กดยืนยันคำสั่งซื้อผ่าน LINE OA แล้ว (${updatedActive.order_number})`
           return
         }
         if (updatedActive.status !== currentActive.status && updatedActive.status === 'PROCESSED') {
@@ -1691,8 +1710,17 @@ onUnmounted(() => {
                     :disabled="draftOrder.items.length === 0"
                     class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
-                    <Copy class="h-3.5 w-3.5 text-slate-500" />
-                    {{ copiedDraftLine ? 'คัดลอกแล้ว' : 'คัดลอกสรุปส่ง LINE' }}
+                    <Send v-if="activeInboxMessage?.line_user_id" class="h-3.5 w-3.5 text-emerald-600" />
+                    <Copy v-else class="h-3.5 w-3.5 text-slate-500" />
+                    {{
+                      copiedDraftLine
+                        ? activeInboxMessage?.line_user_id
+                          ? 'ส่งเข้า LINE แล้ว'
+                          : 'คัดลอกแล้ว'
+                        : activeInboxMessage?.line_user_id
+                          ? 'ส่งสรุปเข้า LINE ลูกค้า'
+                          : 'คัดลอกสรุปส่ง LINE'
+                    }}
                   </button>
 
                   <button

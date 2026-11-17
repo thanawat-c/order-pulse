@@ -446,3 +446,51 @@ func TestCancelCustomerLatestOrderOrChat_FromLine(t *testing.T) {
 		t.Errorf("expected stock restored to %d, got %d", initialStock, afterProds[0].Stock)
 	}
 }
+
+func TestLineStockResolutionAndSelfConfirmationFlow(t *testing.T) {
+	svc := setupTestService(t)
+
+	// 1. Customer orders Double A (which has Stock = 0, Substitute = Idea Work) + Cat6 10M (Stock = 45)
+	msg, err := svc.ReceiveWebhookMessageWithUser("Kan", "Utestflow99", "LINE OA", "สั่งกระดาษ A4 Double A 2 กล่อง กับ สายแลน cat6 10 เมตร 3 เส้น")
+	if err != nil {
+		t.Fatalf("ReceiveWebhookMessageWithUser failed: %v", err)
+	}
+
+	// 2. Customer taps "🔄 ใช้สินค้ารุ่นทดแทน" (SWAP_SUBSTITUTE) on LINE
+	updatedDraft, fallback, err := svc.ResolveCustomerPendingStockFromLine("Kan", "Utestflow99", "SWAP_SUBSTITUTE")
+	if err != nil || updatedDraft == nil {
+		t.Fatalf("ResolveCustomerPendingStockFromLine failed: err=%v, fallback=%s", err, fallback)
+	}
+	if updatedDraft.HasStockWarnings {
+		t.Errorf("expected HasStockWarnings=false after swapping out-of-stock item with substitute")
+	}
+
+	// 3. Customer taps "✅ ยืนยันตามนี้" on LINE -> automatically confirms order and deducts stock
+	confirmReply, isConfirmed, err := svc.ConfirmCustomerPendingChatFromLine("Kan", "Utestflow99")
+	if err != nil || !isConfirmed {
+		t.Fatalf("ConfirmCustomerPendingChatFromLine failed: isConfirmed=%v, err=%v, reply=%s", isConfirmed, err, confirmReply)
+	}
+
+	// 4. Customer uploads slip / notifies payment on LINE -> PaymentStatus becomes SLIP_UPLOADED
+	slipReply, err := svc.MarkCustomerOrderSlipUploaded("Kan", "Utestflow99", "แนบรูปสลิปโอนเงินผ่าน LINE")
+	if err != nil || slipReply == "" {
+		t.Fatalf("MarkCustomerOrderSlipUploaded failed: %v", err)
+	}
+
+	orders, _ := svc.GetOrders()
+	if len(orders) == 0 || orders[0].PaymentStatus != "SLIP_UPLOADED" {
+		t.Fatalf("expected newest order PaymentStatus=SLIP_UPLOADED, got %+v", orders[0])
+	}
+
+	// 5. Admin clicks "ยืนยันรับเงิน" -> PaymentStatus becomes PAID
+	paidOrd, err := svc.UpdateOrderPayment(orders[0].ID, "PAID", "", "")
+	if err != nil || paidOrd.PaymentStatus != "PAID" || paidOrd.PaidAt == nil {
+		t.Fatalf("expected PaymentStatus=PAID and PaidAt!=nil, got %+v, err=%v", paidOrd, err)
+	}
+
+	// 6. Customer checks order status on LINE ("🔍 เช็คสถานะบิล")
+	statusSummary, err := svc.GetCustomerOrderStatusSummary("Kan", "Utestflow99")
+	if err != nil || statusSummary == "" {
+		t.Fatalf("GetCustomerOrderStatusSummary failed: %v (msg=%d)", err, msg.ID)
+	}
+}

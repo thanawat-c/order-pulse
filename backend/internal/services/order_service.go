@@ -936,6 +936,149 @@ func (s *OrderService) ConfirmCustomerPendingChatFromLine(senderName, lineUserID
 	return FormatLineConfirmedOrderPush(confirmedOrd), true, nil
 }
 
+// ResolveCustomerPendingStockFromLine handles 1-tap stock resolution actions from LINE Quick Reply buttons:
+// - SWAP_SUBSTITUTE: replaces out-of-stock items with their available substitute product
+// - ADJUST_AVAILABLE: adjusts requested quantity to available stock
+// - REMOVE_OUT_OF_STOCK: removes out-of-stock items from the pending order
+func (s *OrderService) ResolveCustomerPendingStockFromLine(senderName, lineUserID, action string) (*ParseOrderResult, string, error) {
+	senderName = strings.TrimSpace(senderName)
+	lineUserID = strings.TrimSpace(lineUserID)
+
+	var pendingMsg models.ChatMessage
+	qPending := s.db.Where("status = ?", "PENDING")
+	if lineUserID != "" {
+		qPending = qPending.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qPending = qPending.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qPending.Order("created_at DESC, id DESC").First(&pendingMsg).Error; err != nil {
+		return nil, "ไม่พบรายการคำสั่งซื้อที่รอดำเนินการครับ", nil
+	}
+
+	draft, err := s.ParseChatOrder(pendingMsg.RawText)
+	if err != nil || len(draft.Items) == 0 {
+		return nil, "ไม่พบรายการสินค้าที่ต้องปรับสต็อกครับ", nil
+	}
+
+	var rebuiltLines []string
+	if draft.CustomerCompany != "" && draft.CustomerCompany != "ไม่ระบุชื่อบริษัท" {
+		rebuiltLines = append(rebuiltLines, fmt.Sprintf("คุณ%s %s โทร %s", strings.TrimPrefix(draft.CustomerName, "คุณ"), draft.CustomerCompany, draft.CustomerPhone))
+	}
+	if draft.NeedsTaxInvoice {
+		if draft.TaxID != "" {
+			rebuiltLines = append(rebuiltLines, fmt.Sprintf("ขอใบกำกับภาษี เลขผู้เสียภาษี %s", draft.TaxID))
+		} else {
+			rebuiltLines = append(rebuiltLines, "ขอใบกำกับภาษี")
+		}
+	}
+
+	for _, it := range draft.Items {
+		if it.StockStatus == "IN_STOCK" {
+			rebuiltLines = append(rebuiltLines, fmt.Sprintf("- %s จำนวน %d %s", it.MatchedProduct.SKU, it.RequestedQty, it.MatchedProduct.Unit))
+			continue
+		}
+		switch action {
+		case "SWAP_SUBSTITUTE":
+			if it.SubstituteProduct != nil {
+				qty := it.RequestedQty
+				if qty > it.SubstituteProduct.Stock && it.SubstituteProduct.Stock > 0 {
+					qty = it.SubstituteProduct.Stock
+				}
+				rebuiltLines = append(rebuiltLines, fmt.Sprintf("- %s จำนวน %d %s", it.SubstituteProduct.SKU, qty, it.SubstituteProduct.Unit))
+			} else if it.AvailableStock > 0 {
+				rebuiltLines = append(rebuiltLines, fmt.Sprintf("- %s จำนวน %d %s", it.MatchedProduct.SKU, it.AvailableStock, it.MatchedProduct.Unit))
+			}
+		case "ADJUST_AVAILABLE":
+			if it.AvailableStock > 0 {
+				rebuiltLines = append(rebuiltLines, fmt.Sprintf("- %s จำนวน %d %s", it.MatchedProduct.SKU, it.AvailableStock, it.MatchedProduct.Unit))
+			}
+		case "REMOVE_OUT_OF_STOCK":
+			// Skip out-of-stock / insufficient items
+		}
+	}
+
+	if len(rebuiltLines) == 0 {
+		pendingMsg.Status = "CANCELLED"
+		_ = s.db.Save(&pendingMsg).Error
+		return nil, "เมื่อตัดรายการที่สินค้าหมดออกแล้ว ไม่เหลือรายการอื่นในบิล ระบบจึงยกเลิกรายการที่ค้างให้เรียบร้อยครับ หากต้องการสั่งสินค้าใหม่พิมพ์แจ้งได้เลยครับ 🙏", nil
+	}
+
+	pendingMsg.RawText = strings.Join(rebuiltLines, "\n")
+	_ = s.db.Save(&pendingMsg).Error
+
+	updatedDraft, err := s.ParseChatOrder(pendingMsg.RawText)
+	if err != nil {
+		return nil, "อัปเดตรายการเรียบร้อยแล้วครับ", nil
+	}
+	return updatedDraft, "", nil
+}
+
+// GetCustomerOrderStatusSummary returns a formatted status summary of the customer's latest order on LINE.
+func (s *OrderService) GetCustomerOrderStatusSummary(senderName, lineUserID string) (string, error) {
+	senderName = strings.TrimSpace(senderName)
+	lineUserID = strings.TrimSpace(lineUserID)
+
+	// 1. Check latest PROCESSED chat with an order number
+	var procMsg models.ChatMessage
+	qProc := s.db.Where("order_number <> ''")
+	if lineUserID != "" {
+		qProc = qProc.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qProc = qProc.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qProc.Order("created_at DESC, id DESC").First(&procMsg).Error; err == nil {
+		var ord models.Order
+		if err := s.db.Preload("Items").Where("order_number = ?", procMsg.OrderNumber).First(&ord).Error; err == nil {
+			payLabel := "⏳ รอชำระเงิน"
+			switch ord.PaymentStatus {
+			case "PAID":
+				payLabel = "✅ ชำระเงินเรียบร้อยแล้ว (อยู่ระหว่างจัดส่ง)"
+			case "SLIP_UPLOADED":
+				payLabel = "🔍 แจ้งโอนแล้ว (รอเจ้าหน้าที่ตรวจสอบสลิป)"
+			case "CREDIT":
+				payLabel = "💳 เครดิตวางบิล 30 วัน (อยู่ระหว่างจัดส่ง)"
+			}
+			orderStatusLabel := "ยืนยันคำสั่งซื้อแล้ว"
+			if ord.Status == "CANCELLED" {
+				orderStatusLabel = "❌ ยกเลิกแล้ว"
+				payLabel = "-"
+			}
+			return fmt.Sprintf("📦 สถานะคำสั่งซื้อล่าสุดของคุณ\nเลขที่บิล: %s\nสถานะบิล: %s\nการชำระเงิน: %s\nจำนวนรายการ: %d รายการ\nยอดสุทธิ: ฿%s",
+				ord.OrderNumber, orderStatusLabel, payLabel, len(ord.Items), formatMoney(ord.GrandTotal)), nil
+		}
+	}
+
+	// 2. Check if they have a PENDING chat waiting for confirmation
+	var pendMsg models.ChatMessage
+	qPend := s.db.Where("status = ?", "PENDING")
+	if lineUserID != "" {
+		qPend = qPend.Where("line_user_id = ? OR LOWER(sender_name) = LOWER(?)", lineUserID, senderName)
+	} else {
+		qPend = qPend.Where("LOWER(sender_name) = LOWER(?)", senderName)
+	}
+	if err := qPend.Order("created_at DESC, id DESC").First(&pendMsg).Error; err == nil {
+		return "⏳ คำสั่งซื้อของคุณอยู่ระหว่างรอยืนยันรายการครับ (สามารถกดปุ่ม '✅ ยืนยันตามนี้' เพื่อออกบิลได้ทันทีครับ)", nil
+	}
+
+	return "ยังไม่มีรายการคำสั่งซื้อที่กำลังดำเนินการในขณะนี้ครับ สามารถพิมพ์ชื่อสินค้าและจำนวนเพื่อสั่งซื้อได้เลยครับ", nil
+}
+
+// PushDraftSummaryToCustomerLine pushes the latest parsed draft summary for an inbox message to the customer's LINE.
+func (s *OrderService) PushDraftSummaryToCustomerLine(inboxID uint) error {
+	var msg models.ChatMessage
+	if err := s.db.First(&msg, inboxID).Error; err != nil {
+		return errors.New("ไม่พบข้อความแชท")
+	}
+	if strings.TrimSpace(msg.LineUserID) == "" {
+		return errors.New("แชทนี้เป็นแชทจำลอง (ไม่มี LINE User ID ของลูกค้าจริง)")
+	}
+	draft, err := s.ParseChatOrder(msg.RawText)
+	if err != nil {
+		return err
+	}
+	return SendLinePushWithDraft(msg.LineUserID, draft)
+}
+
 func (s *OrderService) GetDashboardStats() (*DashboardStats, error) {
 	stats := &DashboardStats{}
 

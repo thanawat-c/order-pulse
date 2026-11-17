@@ -225,6 +225,12 @@ export const api = {
     return res.message
   },
 
+  async notifyDraftToLine(id: number): Promise<{ message: string }> {
+    return request<{ message: string }>(`/inbox/${id}/notify-draft`, {
+      method: 'POST',
+    })
+  },
+
   async sendWebhookMessage(payload: {
     sender_name?: string
     channel?: string

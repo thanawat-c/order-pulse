@@ -339,6 +339,19 @@ func (h *APIHandler) ReopenInboxMessage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": msg})
 }
 
+func (h *APIHandler) NotifyDraftToCustomerLine(c *gin.Context) {
+	idVal, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid inbox message id"})
+		return
+	}
+	if err := h.orderService.PushDraftSummaryToCustomerLine(uint(idVal)); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "message": "ส่งสรุปรายการเข้า LINE ลูกค้าเรียบร้อยแล้ว"})
+}
+
 // lineWebhookPayload supports both official LINE Messaging API webhook payloads (destination + events[])
 // and direct/simulated webhook payloads (sender_name, channel, text).
 type lineWebhookPayload struct {
@@ -473,9 +486,34 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					continue
 				}
 
-				// Handle conversational Quick Reply helper buttons
-				trimmedIn := strings.TrimSpace(ev.Message.Text)
-				if trimmedIn == "ยืนยันรายการตามนี้ครับ" {
+				// Check if customer asked to check order/payment status ("🔍 เช็คสถานะบิล")
+				if services.IsCustomerStatusCheckText(ev.Message.Text) {
+					replyText, _ := h.orderService.GetCustomerOrderStatusSummary(sender, ev.Source.UserID)
+					if ev.ReplyToken != "" {
+						go func(replyTok, msgText string) {
+							_ = services.SendLineReplyMessage(replyTok, msgText, false)
+						}(ev.ReplyToken, replyText)
+					}
+					continue
+				}
+
+				// Check if customer tapped a stock-resolution Quick Reply button ("🔄 ใช้สินค้ารุ่นทดแทน", "📦 เอาเท่าที่มีในสต็อก", "✂️ ตัดตัวที่ของหมดออก")
+				if action, ok := services.IsCustomerStockResolutionText(ev.Message.Text); ok {
+					updatedDraft, fallbackMsg, _ := h.orderService.ResolveCustomerPendingStockFromLine(sender, ev.Source.UserID, action)
+					if ev.ReplyToken != "" {
+						go func(replyTok string, dr *services.ParseOrderResult, fb string) {
+							if dr != nil {
+								_ = services.SendLineReplyWithDraft(replyTok, dr)
+							} else {
+								_ = services.SendLineReplyMessage(replyTok, fb, false)
+							}
+						}(ev.ReplyToken, updatedDraft, fallbackMsg)
+					}
+					continue
+				}
+
+				// Check if customer tapped "✅ ยืนยันตามนี้" or typed natural confirmation ("ยืนยันครับ", "โอเคครับ", "ตกลง", "คอนเฟิร์ม")
+				if services.IsCustomerConfirmOrderText(ev.Message.Text) {
 					replyText, isConfirmed, _ := h.orderService.ConfirmCustomerPendingChatFromLine(sender, ev.Source.UserID)
 					if ev.ReplyToken != "" {
 						go func(replyTok, msgText string, confirmed bool) {
@@ -488,6 +526,8 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					}
 					continue
 				}
+
+				trimmedIn := strings.TrimSpace(ev.Message.Text)
 				if trimmedIn == "ต้องการสั่งสินค้าเพิ่มครับ" || trimmedIn == "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ" {
 					if ev.ReplyToken != "" {
 						go func(replyTok string) {
@@ -512,7 +552,7 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					if ev.ReplyToken != "" {
 						go func(replyTok, fullRawText string) {
 							draft, _ := h.orderService.ParseChatOrder(fullRawText)
-							_ = services.SendLineReplyMessage(replyTok, services.FormatLineDraftReply(draft), true)
+							_ = services.SendLineReplyWithDraft(replyTok, draft)
 						}(ev.ReplyToken, msg.RawText)
 					}
 				}

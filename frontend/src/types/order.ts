@@ -134,6 +134,7 @@ export interface ConfirmOrderPayload {
 export interface ChatMessage {
   id: number
   sender_name: string
+  line_user_id?: string
   channel: string
   raw_text: string
   status: 'PENDING' | 'PROCESSED' | 'CANCELLED'
