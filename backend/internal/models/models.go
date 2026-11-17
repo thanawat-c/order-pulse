@@ -29,6 +29,7 @@ type Order struct {
 	TaxID             string      `gorm:"size:30" json:"tax_id"`
 	NeedsTaxInvoice   bool        `gorm:"default:false" json:"needs_tax_invoice"`
 	SourceChannel     string      `gorm:"size:50;default:'LINE OA'" json:"source_channel"`
+	LineUserID        string      `gorm:"size:80;index" json:"line_user_id"`
 	RawChatText       string      `gorm:"type:text" json:"raw_chat_text"`
 	ExtractionEngine  string      `gorm:"size:80" json:"extraction_engine"`
 	ExtractionLatency int64       `json:"extraction_latency_ms"`

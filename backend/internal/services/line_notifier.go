@@ -19,9 +19,14 @@ func getLineAccessToken() string {
 }
 
 // BuildDraftQuickReply dynamically builds context-aware Quick Reply buttons for a draft order:
+// - If no items are detected yet (e.g. general greeting), returns helpful guide actions.
 // - If stock has issues (out-of-stock or insufficient), surfaces 1-tap resolution buttons ("🔄 ใช้รุ่นทดแทน", "📦 เอาเท่าที่มี", "✂️ ตัดตัวที่หมดออก").
 // - If all items are ready in stock, surfaces "✅ ยืนยันตามนี้" as the primary action.
 func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
+	if draft == nil || (len(draft.Items) == 0 && len(draft.UnmatchedItems) == 0) {
+		return generalGreetingQuickReply()
+	}
+
 	var items []map[string]any
 
 	if draft != nil && draft.HasStockWarnings {
@@ -104,6 +109,68 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 	)
 
 	return map[string]any{"items": items}
+}
+
+func generalGreetingQuickReply() map[string]any {
+	return map[string]any{
+		"items": []map[string]any{
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "📝 วิธีสั่งซื้อสินค้า",
+					"text":  "ต้องการสั่งสินค้าเพิ่มครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "🔍 เช็คสถานะบิล",
+					"text":  "เช็คสถานะคำสั่งซื้อครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "💬 สอบถามเจ้าหน้าที่",
+					"text":  "ต้องการสอบถามเจ้าหน้าที่ครับ",
+				},
+			},
+		},
+	}
+}
+
+func cancelledOrderQuickReply() map[string]any {
+	return map[string]any{
+		"items": []map[string]any{
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "📦 สั่งซื้อสินค้าใหม่",
+					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "💬 สอบถามเจ้าหน้าที่",
+					"text":  "ต้องการสอบถามเจ้าหน้าที่ครับ",
+				},
+			},
+			{
+				"type": "action",
+				"action": map[string]string{
+					"type":  "message",
+					"label": "🔍 เช็คสถานะบิล",
+					"text":  "เช็คสถานะคำสั่งซื้อครับ",
+				},
+			},
+		},
+	}
 }
 
 func confirmedOrderQuickReply() map[string]any {
@@ -263,6 +330,23 @@ func SendLineReplyConfirmedOrder(replyToken, text string) error {
 	})
 }
 
+// SendLinePushCancelledOrder sends a push notification to customer when an order is cancelled,
+// with dedicated Quick Reply buttons so the customer is well informed and not confused.
+func SendLinePushCancelledOrder(lineUserID, text string) error {
+	if strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
+		return nil
+	}
+	msgObj := map[string]any{
+		"type":       "text",
+		"text":       text,
+		"quickReply": cancelledOrderQuickReply(),
+	}
+	return sendLineJSON("https://api.line.me/v2/bot/message/push", map[string]any{
+		"to":       lineUserID,
+		"messages": []map[string]any{msgObj},
+	})
+}
+
 // SendLinePushMessage sends a proactive push message to a customer's LINE userId (e.g., when order is confirmed or cancelled).
 func SendLinePushMessage(lineUserID, text string, withQuickActions ...bool) error {
 	if strings.TrimSpace(lineUserID) == "" || strings.TrimSpace(text) == "" {
@@ -418,7 +502,7 @@ func formatMoney(val float64) string {
 // including real-time stock warnings and substitute suggestions!
 func FormatLineDraftReply(draft *ParseOrderResult) string {
 	if draft == nil || (len(draft.Items) == 0 && len(draft.UnmatchedItems) == 0) {
-		return "รับข้อความของคุณเรียบร้อยแล้วครับ เจ้าหน้าที่กำลังตรวจสอบรายการให้สักครู่ครับ"
+		return "สวัสดีครับ ยินดีให้บริการครับ 🙏\nสามารถพิมพ์ชื่อสินค้าและจำนวนที่ต้องการสั่งซื้อส่งมาในแชทนี้ได้เลยครับ\n(เช่น: สายแลน Cat6 10 เมตร 2 เส้น, กระดาษ A4 3 กล่อง)"
 	}
 
 	var sb strings.Builder
@@ -521,7 +605,7 @@ func FormatLinePaymentConfirmedPush(order *models.Order) string {
 	if order == nil {
 		return ""
 	}
-	return fmt.Sprintf("💚 ตรวจสอบยอดชำระเงินเรียบร้อยแล้ว\nเลขที่บิล: %s\nยอดรับชำระ: ฿%s\nสถานะ: ชำระเงินครบถ้วน (กำลังจัดส่งสินค้า)\nขอบคุณที่ใช้บริการครับ 🙏", order.OrderNumber, formatMoney(order.GrandTotal))
+	return fmt.Sprintf("💚 ได้รับยอดชำระเงินเรียบร้อยแล้วครับ\n━━━━━━━━━━━━━━\nเลขที่บิล: %s\nยอดรับชำระ: ฿%s\nสถานะ: ชำระเงินครบถ้วน (กำลังจัดเตรียมส่งสินค้า) 🚚\nทางร้านจะรีบจัดส่งให้คุณลูกค้าโดยเร็วที่สุดครับ ขอบพระคุณมากครับ 🙏", order.OrderNumber, formatMoney(order.GrandTotal))
 }
 
 // FormatLineCancelledOrderPush builds a notification sent to LINE when an order is cancelled.
@@ -530,11 +614,22 @@ func FormatLineCancelledOrderPush(order *models.Order, reason string) string {
 		return ""
 	}
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("❌ แจ้งยกเลิกคำสั่งซื้อ %s\n", order.OrderNumber))
-	if strings.TrimSpace(reason) != "" {
-		sb.WriteString(fmt.Sprintf("สาเหตุ: %s\n", reason))
+	sb.WriteString("❌ แจ้งยกเลิกคำสั่งซื้อ\n")
+	sb.WriteString("━━━━━━━━━━━━━━\n")
+	sb.WriteString(fmt.Sprintf("เลขที่บิล: %s\n", order.OrderNumber))
+	if strings.TrimSpace(order.CustomerCompany) != "" {
+		sb.WriteString(fmt.Sprintf("ลูกค้า: %s (%s)\n", order.CustomerName, order.CustomerCompany))
+	} else if strings.TrimSpace(order.CustomerName) != "" && order.CustomerName != "ลูกค้าสั่งซื้อผ่านแชท (LINE OA)" {
+		sb.WriteString(fmt.Sprintf("ลูกค้า: %s\n", order.CustomerName))
 	}
-	sb.WriteString("หากต้องการสั่งซื้อรายการใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้เลยครับ")
+	cleanReason := strings.TrimSpace(reason)
+	if cleanReason == "" || cleanReason == "Order Cancelled (Stock Reversed)" {
+		cleanReason = "เจ้าหน้าที่ยกเลิกคำสั่งซื้อและคืนสต็อกสินค้า"
+	}
+	sb.WriteString(fmt.Sprintf("เหตุผล: %s\n", cleanReason))
+	sb.WriteString("━━━━━━━━━━━━━━\n")
+	sb.WriteString("ทางร้านได้ทำการยกเลิกบิลและคืนสต็อกสินค้าเรียบร้อยแล้วครับ\n")
+	sb.WriteString("หากคุณลูกค้าต้องการเปลี่ยนรายการ หรือสั่งซื้อสินค้าใหม่ สามารถพิมพ์แจ้งเจ้าหน้าที่ในแชทนี้ได้ตลอดเวลาครับ 🙏")
 	return sb.String()
 }
 

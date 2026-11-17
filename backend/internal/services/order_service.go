@@ -41,6 +41,7 @@ type ConfirmOrderRequest struct {
 	TaxID             string                  `json:"tax_id"`
 	NeedsTaxInvoice   bool                    `json:"needs_tax_invoice"`
 	SourceChannel     string                  `json:"source_channel"`
+	LineUserID        string                  `json:"line_user_id"`
 	RawChatText       string                  `json:"raw_chat_text"`
 	ExtractionEngine  string                  `json:"extraction_engine"`
 	ExtractionLatency int64                   `json:"extraction_latency_ms"`
@@ -386,6 +387,14 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 			payStatus = "CREDIT"
 		}
 
+		lineUserID := strings.TrimSpace(req.LineUserID)
+		if lineUserID == "" && req.InboxMessageID > 0 {
+			var chatMsg models.ChatMessage
+			if err := tx.First(&chatMsg, req.InboxMessageID).Error; err == nil {
+				lineUserID = chatMsg.LineUserID
+			}
+		}
+
 		confirmedOrder = models.Order{
 			OrderNumber:       orderNumber,
 			IdempotencyKey:    idemKey,
@@ -396,6 +405,7 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 			TaxID:             req.TaxID,
 			NeedsTaxInvoice:   req.NeedsTaxInvoice,
 			SourceChannel:     channel,
+			LineUserID:        lineUserID,
 			RawChatText:       req.RawChatText,
 			ExtractionEngine:  engine,
 			ExtractionLatency: req.ExtractionLatency,
@@ -438,13 +448,10 @@ func (s *OrderService) ConfirmOrder(req ConfirmOrderRequest) (*models.Order, boo
 
 	// Proactively push confirmation receipt to customer's LINE if linked to a LINE userId
 	// (Skip push if confirmed directly from LINE webhook reply to avoid duplicate message)
-	if req.InboxMessageID > 0 && !strings.Contains(req.Notes, "[LINE_SELF_CONFIRMED]") {
-		var linkedMsg models.ChatMessage
-		if err := s.db.First(&linkedMsg, req.InboxMessageID).Error; err == nil && linkedMsg.LineUserID != "" {
-			go func(uid string, ord models.Order) {
-				_ = SendLinePushMessage(uid, FormatLineConfirmedOrderPush(&ord), true)
-			}(linkedMsg.LineUserID, confirmedOrder)
-		}
+	if confirmedOrder.LineUserID != "" && !strings.Contains(req.Notes, "[LINE_SELF_CONFIRMED]") {
+		go func(uid string, ord models.Order) {
+			_ = SendLinePushMessage(uid, FormatLineConfirmedOrderPush(&ord), true)
+		}(confirmedOrder.LineUserID, confirmedOrder)
 	}
 
 	return &confirmedOrder, false, nil
@@ -541,12 +548,18 @@ func (s *OrderService) UpdateOrderPayment(orderID uint, paymentStatus, paymentMe
 
 	// Notify customer on LINE when payment is confirmed as PAID
 	if order.PaymentStatus == "PAID" {
-		var linkedMsg models.ChatMessage
-		if err := s.db.Where("order_number = ? OR LOWER(sender_name) = LOWER(?)", order.OrderNumber, order.CustomerName).
-			Order("id DESC").First(&linkedMsg).Error; err == nil && linkedMsg.LineUserID != "" {
+		lineUID := strings.TrimSpace(order.LineUserID)
+		if lineUID == "" {
+			var linkedMsg models.ChatMessage
+			if err := s.db.Where("order_number = ? OR LOWER(sender_name) = LOWER(?)", order.OrderNumber, order.CustomerName).
+				Order("id DESC").First(&linkedMsg).Error; err == nil {
+				lineUID = linkedMsg.LineUserID
+			}
+		}
+		if lineUID != "" {
 			go func(uid string, ord models.Order) {
 				_ = SendLinePushMessage(uid, FormatLinePaymentConfirmedPush(&ord), false)
-			}(linkedMsg.LineUserID, order)
+			}(lineUID, order)
 		}
 	}
 
@@ -678,11 +691,19 @@ func (s *OrderService) CancelOrder(orderID uint, reason string) (*models.Order, 
 
 	// Notify customer on LINE if the admin cancelled the order from the web UI
 	if !strings.Contains(reason, "ผ่าน LINE OA") {
-		var linkedMsg models.ChatMessage
-		if err := s.db.Where("LOWER(sender_name) = LOWER(?)", cancelledOrder.CustomerName).Order("id DESC").First(&linkedMsg).Error; err == nil && linkedMsg.LineUserID != "" {
+		lineUID := strings.TrimSpace(cancelledOrder.LineUserID)
+		if lineUID == "" {
+			var linkedMsg models.ChatMessage
+			if err := s.db.Where("order_number = ?", cancelledOrder.OrderNumber).First(&linkedMsg).Error; err == nil {
+				lineUID = linkedMsg.LineUserID
+			} else if err := s.db.Where("LOWER(sender_name) = LOWER(?)", cancelledOrder.CustomerName).Order("id DESC").First(&linkedMsg).Error; err == nil {
+				lineUID = linkedMsg.LineUserID
+			}
+		}
+		if lineUID != "" {
 			go func(uid string, ord models.Order, rsn string) {
-				_ = SendLinePushMessage(uid, FormatLineCancelledOrderPush(&ord, rsn))
-			}(linkedMsg.LineUserID, cancelledOrder, reason)
+				_ = SendLinePushCancelledOrder(uid, FormatLineCancelledOrderPush(&ord, rsn))
+			}(lineUID, cancelledOrder, reason)
 		}
 	}
 
@@ -792,7 +813,7 @@ func (s *OrderService) CancelInboxMessage(id uint) (*models.ChatMessage, error) 
 	}
 	if msg.LineUserID != "" {
 		go func(uid string) {
-			_ = SendLinePushMessage(uid, "คำสั่งซื้อของคุณถูกยกเลิกตามที่แจ้งเรียบร้อยแล้วครับ หากต้องการสั่งสินค้าเพิ่มเติมสามารถทักแชทได้ตลอดเวลาครับ 🙏")
+			_ = SendLinePushCancelledOrder(uid, "❌ แจ้งยกเลิกรายการสั่งซื้อร่าง\n━━━━━━━━━━━━━━\nเจ้าหน้าที่ได้ทำการยกเลิกรายการสั่งซื้อร่างนี้เรียบร้อยแล้วครับ\nหากคุณลูกค้าต้องการเปลี่ยนรายการ หรือสั่งซื้อสินค้าใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ 🙏")
 		}(msg.LineUserID)
 	}
 	return &msg, nil

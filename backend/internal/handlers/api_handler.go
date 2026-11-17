@@ -545,6 +545,15 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					}
 					continue
 				}
+				if trimmedIn == "ต้องการสอบถามเจ้าหน้าที่ครับ" || trimmedIn == "สอบถามข้อมูลเพิ่มเติมครับ" || trimmedIn == "ติดต่อเจ้าหน้าที่" || trimmedIn == "คุยกับแอดมิน" {
+					_, _ = h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", trimmedIn)
+					if ev.ReplyToken != "" {
+						go func(replyTok string) {
+							_ = services.SendLineReplyMessage(replyTok, "💬 ได้รับเรื่องเรียบร้อยแล้วครับ\nเจ้าหน้าที่แอดมินได้รับข้อความของคุณแล้ว กำลังตรวจสอบและจะเข้ามาดูแลตอบแชทคุณลูกค้าโดยเร็วที่สุดครับ หากมีข้อมูลสินค้าที่ต้องการสอบถาม สามารถพิมพ์ทิ้งไว้ในแชทนี้ได้เลยครับ 🙏", false)
+						}(ev.ReplyToken)
+					}
+					continue
+				}
 
 				msg, err := h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", ev.Message.Text)
 				if err == nil {

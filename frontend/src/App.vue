@@ -92,14 +92,18 @@ const successBanner = ref('')
 const errorBanner = ref('')
 
 // Confirmation dialog state for destructive actions
+const cancelOrderReason = ref('ลูกค้าร้องขอยกเลิกคำสั่งซื้อ')
+const customCancelReason = ref('')
 const confirmDialog = ref<{
   open: boolean
+  isCancelOrder?: boolean
   title: string
   message: string
   confirmLabel: string
   onConfirm: () => Promise<void> | void
 }>({
   open: false,
+  isCancelOrder: false,
   title: '',
   message: '',
   confirmLabel: 'ยืนยัน',
@@ -698,15 +702,22 @@ function handleResetDemo() {
 
 function handleCancelOrder(orderId: number) {
   const targetOrd = orders.value.find((o) => o.id === orderId)
+  cancelOrderReason.value = 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ'
+  customCancelReason.value = ''
   confirmDialog.value = {
     open: true,
+    isCancelOrder: true,
     title: 'ยืนยันการยกเลิกคำสั่งซื้อ',
-    message: `ต้องการยกเลิกใบสั่งซื้อ ${targetOrd?.order_number || ''} และคืนสต็อกสินค้าทั้งหมดกลับเข้าคลังใช่หรือไม่?`,
+    message: `ต้องการยกเลิกใบสั่งซื้อ ${targetOrd?.order_number || ''} และคืนสต็อกสินค้าทั้งหมดกลับเข้าคลังใช่หรือไม่? ระบบจะส่งข้อความแจ้งเตือนพร้อมเหตุผลเข้า LINE ลูกค้าอัตโนมัติ`,
     confirmLabel: 'ยืนยันยกเลิกบิล & คืนสต็อก',
     onConfirm: async () => {
       confirmDialog.value.open = false
       try {
-        const cancelled = await api.cancelOrder(orderId, 'ยกเลิกบิลและคืนสต็อก')
+        const finalReason =
+          cancelOrderReason.value === 'custom'
+            ? customCancelReason.value.trim() || 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ'
+            : cancelOrderReason.value
+        const cancelled = await api.cancelOrder(orderId, finalReason)
         await loadAllData()
         if (draftOrder.value) {
           recalculateDraftTotals()
@@ -714,7 +725,7 @@ function handleCancelOrder(orderId: number) {
         if (selectedInvoiceOrder.value && selectedInvoiceOrder.value.id === orderId) {
           selectedInvoiceOrder.value = cancelled
         }
-        successBanner.value = `ยกเลิกบิล ${cancelled.order_number} และคืนสต็อกแล้ว`
+        successBanner.value = `ยกเลิกบิล ${cancelled.order_number} เรียบร้อยแล้ว (แจ้งลูกค้าผ่าน LINE แล้ว)`
       } catch (err: any) {
         errorBanner.value = err.message || 'ไม่สามารถยกเลิกบิลได้'
       }
@@ -2326,6 +2337,29 @@ onUnmounted(() => {
         <p class="mt-3 text-sm leading-relaxed text-slate-600">
           {{ confirmDialog.message }}
         </p>
+
+        <div v-if="confirmDialog.isCancelOrder" class="mt-4 rounded-lg border border-rose-100 bg-rose-50/50 p-3">
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+            ระบุเหตุผลการยกเลิก <span class="font-normal text-slate-500">(จะส่งแจ้งเตือนเข้า LINE ลูกค้า):</span>
+          </label>
+          <select
+            v-model="cancelOrderReason"
+            class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-xs focus:border-rose-500 focus:outline-hidden"
+          >
+            <option value="ลูกค้าร้องขอยกเลิกคำสั่งซื้อ">ลูกค้าร้องขอยกเลิกคำสั่งซื้อ</option>
+            <option value="สินค้าหมดสต็อกกะทันหัน">สินค้าหมดสต็อกกะทันหัน</option>
+            <option value="ข้อมูลที่อยู่จัดส่งหรือเบอร์ติดต่อไม่ถูกต้อง">ข้อมูลที่อยู่จัดส่งหรือเบอร์ติดต่อไม่ถูกต้อง</option>
+            <option value="ลูกค้าเปลี่ยนใจสั่งซื้อรายการอื่น">ลูกค้าเปลี่ยนใจสั่งซื้อรายการอื่น</option>
+            <option value="custom">ระบุเหตุผลอื่นๆ...</option>
+          </select>
+          <input
+            v-if="cancelOrderReason === 'custom'"
+            v-model="customCancelReason"
+            type="text"
+            placeholder="พิมพ์เหตุผลการยกเลิกที่นี่..."
+            class="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-xs focus:border-rose-500 focus:outline-hidden"
+          />
+        </div>
 
         <div class="mt-5 flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
           <button
