@@ -65,10 +65,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  async register(fullName: string, email: string, password: string): Promise<{ token: string; user: AuthUser; permissions?: RolePermission }> {
+  async register(fullName: string, email: string, password: string, role = 'STAFF'): Promise<{ token: string; user: AuthUser; permissions?: RolePermission }> {
     const res = await request<{ token: string; user: AuthUser; permissions?: RolePermission }>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ full_name: fullName, email, password }),
+      body: JSON.stringify({ full_name: fullName, email, password, role }),
     })
     const userWithPerms = { ...res.user, permissions: res.permissions }
     localStorage.setItem(TOKEN_KEY, res.token)

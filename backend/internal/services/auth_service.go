@@ -148,7 +148,7 @@ func (s *OrderService) RegisterUser(input RegisterUserInput) (*models.User, stri
 		role = "SUPERADMIN"
 	} else if input.Role != "" {
 		upperRole := strings.ToUpper(strings.TrimSpace(input.Role))
-		if upperRole == "STAFF" || upperRole == "VIEWER" || upperRole == "ADMIN" {
+		if upperRole == "STAFF" || upperRole == "VIEWER" || upperRole == "ADMIN" || upperRole == "SUPERADMIN" {
 			role = upperRole
 		}
 	}

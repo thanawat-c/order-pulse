@@ -11,6 +11,7 @@ const emit = defineEmits<{
 const isRegister = ref(false)
 const fullName = ref('')
 const email = ref('')
+const selectedRole = ref('SUPERADMIN')
 const password = ref('')
 const confirmPassword = ref('')
 const showPassword = ref(false)
@@ -48,7 +49,7 @@ async function handleSubmit() {
 
     isLoading.value = true
     try {
-      const res = await api.register(fullName.value.trim(), email.value.trim(), password.value)
+      const res = await api.register(fullName.value.trim(), email.value.trim(), password.value, selectedRole.value)
       emit('login-success', res.user)
     } catch (err: any) {
       errorMsg.value = err.message || 'ไม่สามารถลงทะเบียนได้ กรุณาลองใหม่อีกครั้ง'
@@ -128,6 +129,20 @@ async function handleSubmit() {
               class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
             />
           </div>
+        </div>
+
+        <!-- Role Selector (Register Mode Only) -->
+        <div v-if="isRegister">
+          <label class="mb-1.5 block text-xs font-semibold text-slate-700">ตำแหน่ง / บทบาทในระบบ</label>
+          <select
+            v-model="selectedRole"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+          >
+            <option value="SUPERADMIN">👑 SUPERADMIN (เจ้าของระบบ / สิทธิ์สูงสุดทุกฟังก์ชัน)</option>
+            <option value="ADMIN">🛡️ ADMIN (ผู้จัดการฝ่ายขาย / จัดการคำสั่งซื้อและสต็อก)</option>
+            <option value="STAFF">👤 STAFF (พนักงานขาย / รับออเดอร์ ล็อกการยกเลิกบิล)</option>
+            <option value="VIEWER">👁️ VIEWER (ผู้ชมข้อมูลทั่วไป)</option>
+          </select>
         </div>
 
         <!-- Work Email -->
