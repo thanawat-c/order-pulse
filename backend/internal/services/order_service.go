@@ -1334,3 +1334,69 @@ func (s *OrderService) UpdateUserRole(userID uint, newRole string) (*models.User
 	}
 	return &user, nil
 }
+
+// CreateUser allows SuperAdmin to add internal team members.
+func (s *OrderService) CreateUser(input RegisterUserInput) (*models.User, error) {
+	name := strings.TrimSpace(input.FullName)
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	password := strings.TrimSpace(input.Password)
+
+	if name == "" {
+		return nil, errors.New("กรุณากรอกชื่อ-นามสกุล")
+	}
+	if email == "" || !strings.Contains(email, "@") || !strings.Contains(email, ".") {
+		return nil, errors.New("กรุณากรอกอีเมลให้ถูกต้อง")
+	}
+	if len(password) < 6 {
+		return nil, errors.New("รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร")
+	}
+
+	var count int64
+	s.db.Model(&models.User{}).Where("LOWER(email) = ?", email).Count(&count)
+	if count > 0 {
+		return nil, errors.New("อีเมลนี้ถูกใช้งานในระบบแล้ว")
+	}
+
+	role := "STAFF"
+	if input.Role != "" {
+		upper := strings.ToUpper(strings.TrimSpace(input.Role))
+		if upper == "SUPERADMIN" || upper == "ADMIN" || upper == "STAFF" || upper == "VIEWER" {
+			role = upper
+		}
+	}
+
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, fmt.Errorf("เข้ารหัสรหัสผ่านไม่สำเร็จ: %w", err)
+	}
+
+	user := models.User{
+		Email:        email,
+		PasswordHash: hash,
+		FullName:     name,
+		Role:         role,
+	}
+	if err := s.db.Create(&user).Error; err != nil {
+		return nil, fmt.Errorf("บันทึกผู้ใช้ไม่สำเร็จ: %w", err)
+	}
+	return &user, nil
+}
+
+// DeleteUser deletes an internal team member.
+func (s *OrderService) DeleteUser(userID uint, currentUserID uint) error {
+	if userID == currentUserID {
+		return errors.New("ไม่สามารถลบบัญชีของคุณเองที่กำลังใช้งานอยู่ได้")
+	}
+	var user models.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return errors.New("ไม่พบผู้ใช้งานที่ต้องการลบ")
+	}
+	if user.Role == "SUPERADMIN" {
+		var superCount int64
+		s.db.Model(&models.User{}).Where("role = ?", "SUPERADMIN").Count(&superCount)
+		if superCount <= 1 {
+			return errors.New("ไม่สามารถลบ Superadmin คนสุดท้ายของระบบได้")
+		}
+	}
+	return s.db.Delete(&user).Error
+}

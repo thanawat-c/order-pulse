@@ -65,17 +65,6 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  async register(fullName: string, email: string, password: string, role = 'STAFF'): Promise<{ token: string; user: AuthUser; permissions?: RolePermission }> {
-    const res = await request<{ token: string; user: AuthUser; permissions?: RolePermission }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ full_name: fullName, email, password, role }),
-    })
-    const userWithPerms = { ...res.user, permissions: res.permissions }
-    localStorage.setItem(TOKEN_KEY, res.token)
-    localStorage.setItem(USER_KEY, JSON.stringify(userWithPerms))
-    return { ...res, user: userWithPerms }
-  },
-
   async login(email: string, password: string): Promise<{ token: string; user: AuthUser; permissions?: RolePermission }> {
     const res = await request<{ token: string; user: AuthUser; permissions?: RolePermission }>('/auth/login', {
       method: 'POST',
@@ -197,6 +186,20 @@ export const api = {
       body: JSON.stringify({ role }),
     })
     return res.user
+  },
+
+  async createUser(payload: { full_name: string; email: string; password: string; role: string }): Promise<AuthUser> {
+    const res = await request<{ user: AuthUser }>('/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return res.user
+  },
+
+  async deleteUser(userId: number): Promise<void> {
+    await request(`/users/${userId}`, {
+      method: 'DELETE',
+    })
   },
 
   async parseChatOrder(rawChatText: string): Promise<ParseOrderResult> {

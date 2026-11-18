@@ -396,37 +396,39 @@ func TestRolePermissionsAndGranularAccessControl(t *testing.T) {
 		t.Fatalf("expected 200 OK from restock, got %d: %s", wRestock.Code, wRestock.Body.String())
 	}
 
-	// 7. Test User Registration
-	wReg := httptest.NewRecorder()
-	regPayload := `{
+	// 7. Test Superadmin creating an internal team member (User Creation)
+	wCreateUser := httptest.NewRecorder()
+	createPayload := `{
 		"full_name": "คุณสมปอง ฝ่ายสต็อก",
 		"email": "sompong@orderpulse.co.th",
-		"password": "Password@1234"
+		"password": "Password@1234",
+		"role": "STAFF"
 	}`
-	reqReg, _ := http.NewRequest("POST", "/api/v1/auth/register", bytes.NewReader([]byte(regPayload)))
-	reqReg.Header.Set("Content-Type", "application/json")
-	router.ServeHTTP(wReg, reqReg)
-	if wReg.Code != http.StatusCreated {
-		t.Fatalf("expected 201 Created from register, got %d: %s", wReg.Code, wReg.Body.String())
+	reqCreateUser, _ := http.NewRequest("POST", "/api/v1/users", bytes.NewReader([]byte(createPayload)))
+	reqCreateUser.Header.Set("Content-Type", "application/json")
+	reqCreateUser.Header.Set("Authorization", "Bearer "+superToken)
+	router.ServeHTTP(wCreateUser, reqCreateUser)
+	if wCreateUser.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created from user creation, got %d: %s", wCreateUser.Code, wCreateUser.Body.String())
 	}
-	var regResp struct {
-		Token string `json:"token"`
-		User  struct {
+	var userResp struct {
+		User struct {
 			Email string `json:"email"`
 			Role  string `json:"role"`
 		} `json:"user"`
 	}
-	_ = json.Unmarshal(wReg.Body.Bytes(), &regResp)
-	if regResp.Token == "" || regResp.User.Email != "sompong@orderpulse.co.th" || regResp.User.Role != "STAFF" {
-		t.Fatalf("unexpected register response: %+v", regResp)
+	_ = json.Unmarshal(wCreateUser.Body.Bytes(), &userResp)
+	if userResp.User.Email != "sompong@orderpulse.co.th" || userResp.User.Role != "STAFF" {
+		t.Fatalf("unexpected create user response: %+v", userResp)
 	}
 
-	// Duplicate registration must fail with 400
-	wRegDup := httptest.NewRecorder()
-	reqRegDup, _ := http.NewRequest("POST", "/api/v1/auth/register", bytes.NewReader([]byte(regPayload)))
-	reqRegDup.Header.Set("Content-Type", "application/json")
-	router.ServeHTTP(wRegDup, reqRegDup)
-	if wRegDup.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 Bad Request on duplicate register, got %d", wRegDup.Code)
+	// Duplicate email creation must fail with 400
+	wDup := httptest.NewRecorder()
+	reqDup, _ := http.NewRequest("POST", "/api/v1/users", bytes.NewReader([]byte(createPayload)))
+	reqDup.Header.Set("Content-Type", "application/json")
+	reqDup.Header.Set("Authorization", "Bearer "+superToken)
+	router.ServeHTTP(wDup, reqDup)
+	if wDup.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 Bad Request on duplicate create user, got %d", wDup.Code)
 	}
 }

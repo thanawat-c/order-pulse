@@ -70,9 +70,8 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 
 	api := r.Group("/api/v1")
 	{
-		// Public endpoints: Healthcheck, Register, Login (Rate-Limited), and External LINE Webhook (Rate-Limited)
+		// Public endpoints: Healthcheck, Login (Rate-Limited), and External LINE Webhook (Rate-Limited)
 		api.GET("/health", handler.HealthCheck)
-		api.POST("/auth/register", middleware.LoginRateLimiter(10, time.Minute), handler.Register)
 		api.POST("/auth/login", middleware.LoginRateLimiter(10, time.Minute), handler.Login)
 		api.POST("/webhooks/line", middleware.LoginRateLimiter(60, time.Minute), handler.HandleLineWebhook)
 
@@ -106,7 +105,9 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.GET("/permissions", handler.GetRolePermissions)
 			protected.PUT("/permissions/:role", middleware.RequireRole("SUPERADMIN"), handler.UpdateRolePermission)
 			protected.GET("/users", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.GetUsers)
+			protected.POST("/users", middleware.RequireRole("SUPERADMIN"), handler.CreateUser)
 			protected.PATCH("/users/:id/role", middleware.RequireRole("SUPERADMIN"), handler.UpdateUserRole)
+			protected.DELETE("/users/:id", middleware.RequireRole("SUPERADMIN"), handler.DeleteUser)
 		}
 	}
 

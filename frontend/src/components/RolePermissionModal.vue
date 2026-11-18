@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
-import { X, ShieldCheck, Users, Check, AlertCircle, Save } from 'lucide-vue-next'
+import { ref, watch } from 'vue'
+import { X, ShieldCheck, Users, Check, AlertCircle, Save, Plus, Trash2, UserPlus, Lock, Mail, User } from 'lucide-vue-next'
 import { api } from '../services/api'
 import type { RolePermission, AuthUser } from '../types/order'
 
 const props = defineProps<{
   open: boolean
+  currentUser: AuthUser | null
 }>()
 
 const emit = defineEmits<{
@@ -13,7 +14,7 @@ const emit = defineEmits<{
   (e: 'permissions-updated'): void
 }>()
 
-const activeTab = ref<'permissions' | 'users'>('permissions')
+const activeTab = ref<'users' | 'permissions'>('users')
 const loading = ref(false)
 const savingRole = ref<string | null>(null)
 const successMsg = ref('')
@@ -21,6 +22,15 @@ const errorMsg = ref('')
 
 const permissions = ref<RolePermission[]>([])
 const users = ref<AuthUser[]>([])
+
+// Create User Modal State
+const showCreateModal = ref(false)
+const newFullName = ref('')
+const newEmail = ref('')
+const newPassword = ref('')
+const newRole = ref('STAFF')
+const isCreatingUser = ref(false)
+const createUserError = ref('')
 
 async function loadData() {
   loading.value = true
@@ -34,7 +44,7 @@ async function loadData() {
     permissions.value = perms
     users.value = userList
   } catch (err: any) {
-    errorMsg.value = err.message || 'ไม่สามารถโหลดข้อมูลสิทธิ์ได้'
+    errorMsg.value = err.message || 'ไม่สามารถโหลดข้อมูลได้'
   } finally {
     loading.value = false
   }
@@ -49,6 +59,43 @@ watch(
   }
 )
 
+function getInitials(name: string): string {
+  if (!name) return 'U'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase()
+  }
+  return name.slice(0, 2).toUpperCase()
+}
+
+function getRoleBadgeClass(role: string): string {
+  switch (role) {
+    case 'SUPERADMIN':
+      return 'bg-purple-50 text-purple-700 border-purple-200'
+    case 'ADMIN':
+      return 'bg-blue-50 text-blue-700 border-blue-200'
+    case 'STAFF':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    default:
+      return 'bg-slate-100 text-slate-700 border-slate-200'
+  }
+}
+
+function getRoleLabel(role: string): string {
+  switch (role) {
+    case 'SUPERADMIN':
+      return 'Superadmin'
+    case 'ADMIN':
+      return 'Admin / ผู้จัดการ'
+    case 'STAFF':
+      return 'Staff / พนักงาน'
+    case 'VIEWER':
+      return 'Viewer / ผู้ชม'
+    default:
+      return role
+  }
+}
+
 async function handleSavePermission(perm: RolePermission) {
   savingRole.value = perm.role
   successMsg.value = ''
@@ -60,7 +107,7 @@ async function handleSavePermission(perm: RolePermission) {
       can_confirm_payment: perm.can_confirm_payment,
       can_export_data: perm.can_export_data,
     })
-    successMsg.value = `บันทึกสิทธิ์สำหรับบทบาท ${perm.role_name} เรียบร้อยแล้ว`
+    successMsg.value = `บันทึกการตั้งค่าสิทธิ์สำหรับ ${perm.role_name} เรียบร้อยแล้ว`
     emit('permissions-updated')
   } catch (err: any) {
     errorMsg.value = err.message || 'เกิดข้อผิดพลาดในการบันทึกสิทธิ์'
@@ -69,17 +116,65 @@ async function handleSavePermission(perm: RolePermission) {
   }
 }
 
-async function handleChangeUserRole(user: AuthUser, newRole: string) {
-  if (user.role === newRole) return
+async function handleChangeUserRole(user: AuthUser, newRoleVal: string) {
+  if (user.role === newRoleVal) return
   successMsg.value = ''
   errorMsg.value = ''
   try {
-    await api.updateUserRole(user.id, newRole)
-    user.role = newRole
-    successMsg.value = `อัปเดตบทบาทของ ${user.full_name || user.email} เป็น ${newRole} แล้ว`
+    await api.updateUserRole(user.id, newRoleVal)
+    user.role = newRoleVal
+    successMsg.value = `อัปเดตบทบาทของ ${user.full_name || user.email} เป็น ${getRoleLabel(newRoleVal)} เรียบร้อยแล้ว`
     emit('permissions-updated')
   } catch (err: any) {
     errorMsg.value = err.message || 'ไม่สามารถเปลี่ยนบทบาทผู้ใช้ได้'
+  }
+}
+
+async function handleCreateUser() {
+  createUserError.value = ''
+  if (!newFullName.value.trim() || !newEmail.value.trim() || !newPassword.value.trim()) {
+    createUserError.value = 'กรุณากรอกข้อมูลให้ครบถ้วนทุกช่อง'
+    return
+  }
+  if (newPassword.value.length < 6) {
+    createUserError.value = 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร'
+    return
+  }
+
+  isCreatingUser.value = true
+  try {
+    const newUser = await api.createUser({
+      full_name: newFullName.value.trim(),
+      email: newEmail.value.trim(),
+      password: newPassword.value.trim(),
+      role: newRole.value,
+    })
+    users.value.push(newUser)
+    showCreateModal.value = false
+    newFullName.value = ''
+    newEmail.value = ''
+    newPassword.value = ''
+    newRole.value = 'STAFF'
+    successMsg.value = `เพิ่มผู้ใช้งาน "${newUser.full_name}" เข้าสู่ระบบเรียบร้อยแล้ว`
+    emit('permissions-updated')
+  } catch (err: any) {
+    createUserError.value = err.message || 'ไม่สามารถเพิ่มผู้ใช้งานได้'
+  } finally {
+    isCreatingUser.value = false
+  }
+}
+
+async function handleDeleteUser(user: AuthUser) {
+  if (!confirm(`ต้องการลบบัญชีผู้ใช้ "${user.full_name || user.email}" ใช่หรือไม่?`)) return
+  successMsg.value = ''
+  errorMsg.value = ''
+  try {
+    await api.deleteUser(user.id)
+    users.value = users.value.filter((u) => u.id !== user.id)
+    successMsg.value = `ลบบัญชี "${user.full_name || user.email}" เรียบร้อยแล้ว`
+    emit('permissions-updated')
+  } catch (err: any) {
+    errorMsg.value = err.message || 'ไม่สามารถลบผู้ใช้งานได้'
   }
 }
 </script>
@@ -87,20 +182,15 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
     @click.self="emit('close')"
   >
-    <div class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <div class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
       <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-6 py-4">
-        <div class="flex items-center gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-600 text-white shadow-xs">
-            <ShieldCheck class="h-5 w-5" />
-          </div>
-          <div>
-            <h3 class="text-base font-bold text-slate-900">กำหนดสิทธิ์และบทบาทผู้ใช้งาน (RBAC)</h3>
-            <p class="text-xs text-slate-500">Superadmin สามารถเปิด-ปิดสิทธิ์การทำงานของแต่ละบทบาทได้แบบ Real-time</p>
-          </div>
+      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-6 py-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">การจัดการทีมและสิทธิ์การใช้งาน</h3>
+          <p class="text-xs text-slate-500">จัดการรายชื่อผู้ใช้งานและกำหนดสิทธิ์การทำงานของแต่ละบทบาท</p>
         </div>
         <button
           @click="emit('close')"
@@ -111,32 +201,45 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
       </div>
 
       <!-- Navigation Tabs -->
-      <div class="flex border-b border-slate-200 bg-white px-6">
+      <div class="flex items-center justify-between border-b border-slate-200 bg-white px-6">
+        <div class="flex">
+          <button
+            type="button"
+            @click="activeTab = 'users'"
+            :class="[
+              'flex items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
+              activeTab === 'users'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-900',
+            ]"
+          >
+            <Users class="h-4 w-4" />
+            รายชื่อผู้ใช้งาน ({{ users.length }})
+          </button>
+          <button
+            type="button"
+            @click="activeTab = 'permissions'"
+            :class="[
+              'ml-6 flex items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
+              activeTab === 'permissions'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-900',
+            ]"
+          >
+            <ShieldCheck class="h-4 w-4" />
+            กำหนดสิทธิ์แต่ละบทบาท (Role Matrix)
+          </button>
+        </div>
+
+        <!-- Add User Action (Only on Users Tab) -->
         <button
+          v-if="activeTab === 'users' && currentUser?.role === 'SUPERADMIN'"
           type="button"
-          @click="activeTab = 'permissions'"
-          :class="[
-            'flex items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
-            activeTab === 'permissions'
-              ? 'border-purple-600 text-purple-600'
-              : 'border-transparent text-slate-500 hover:text-slate-900',
-          ]"
+          @click="showCreateModal = true"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
         >
-          <ShieldCheck class="h-4 w-4" />
-          ตารางสิทธิ์บทบาท (Role Permissions)
-        </button>
-        <button
-          type="button"
-          @click="activeTab = 'users'"
-          :class="[
-            'ml-6 flex items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
-            activeTab === 'users'
-              ? 'border-purple-600 text-purple-600'
-              : 'border-transparent text-slate-500 hover:text-slate-900',
-          ]"
-        >
-          <Users class="h-4 w-4" />
-          จัดการบทบาทพนักงาน ({{ users.length }} คน)
+          <Plus class="h-3.5 w-3.5" />
+          เพิ่มผู้ใช้งานใหม่
         </button>
       </div>
 
@@ -153,11 +256,67 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
       <!-- Body Content -->
       <div class="flex-1 overflow-y-auto p-6">
         <div v-if="loading" class="flex h-48 items-center justify-center">
-          <span class="h-6 w-6 animate-spin rounded-full border-2 border-purple-600 border-t-transparent"></span>
+          <span class="h-6 w-6 animate-spin rounded-full border-2 border-slate-900 border-t-transparent"></span>
         </div>
 
-        <!-- TAB 1: Role Permissions Matrix -->
-        <div v-else-if="activeTab === 'permissions'" class="space-y-4">
+        <!-- TAB 1: Users List & Management -->
+        <div v-else-if="activeTab === 'users'" class="space-y-2.5">
+          <div
+            v-for="u in users"
+            :key="u.id"
+            class="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 transition hover:border-slate-300"
+          >
+            <div class="flex items-center gap-3">
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700 border border-slate-200">
+                {{ getInitials(u.full_name || u.email) }}
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-semibold text-slate-900">{{ u.full_name || 'ไม่ระบุชื่อ' }}</span>
+                  <span v-if="u.id === currentUser?.id" class="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600">
+                    บัญชีของคุณ
+                  </span>
+                </div>
+                <div class="text-xs text-slate-500">{{ u.email }}</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <!-- Role Selector (SuperAdmin can change, others see badge) -->
+              <select
+                v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id"
+                :value="u.role"
+                @change="handleChangeUserRole(u, ($event.target as HTMLSelectElement).value)"
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
+              >
+                <option value="SUPERADMIN">Superadmin</option>
+                <option value="ADMIN">Admin / ผู้จัดการ</option>
+                <option value="STAFF">Staff / พนักงาน</option>
+                <option value="VIEWER">Viewer / ผู้ชม</option>
+              </select>
+              <span
+                v-else
+                :class="['rounded-md border px-2 py-0.5 text-xs font-medium', getRoleBadgeClass(u.role)]"
+              >
+                {{ getRoleLabel(u.role) }}
+              </span>
+
+              <!-- Delete User Button (Cannot delete self) -->
+              <button
+                v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id"
+                type="button"
+                @click="handleDeleteUser(u)"
+                title="ลบผู้ใช้งาน"
+                class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 class="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Role Permissions Matrix -->
+        <div v-else class="space-y-4">
           <div
             v-for="perm in permissions"
             :key="perm.role"
@@ -168,10 +327,8 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
                 <div class="flex items-center gap-2">
                   <span
                     :class="[
-                      'rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wider',
-                      perm.role === 'SUPERADMIN' ? 'bg-purple-100 text-purple-800' :
-                      perm.role === 'ADMIN' ? 'bg-blue-100 text-blue-800' :
-                      perm.role === 'STAFF' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                      'rounded-md border px-2 py-0.5 text-xs font-semibold',
+                      getRoleBadgeClass(perm.role)
                     ]"
                   >
                     {{ perm.role }}
@@ -182,7 +339,7 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
               </div>
 
               <button
-                v-if="perm.role !== 'SUPERADMIN'"
+                v-if="perm.role !== 'SUPERADMIN' && currentUser?.role === 'SUPERADMIN'"
                 type="button"
                 :disabled="savingRole === perm.role"
                 @click="handleSavePermission(perm)"
@@ -191,29 +348,29 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
                 <Save class="h-3.5 w-3.5" />
                 {{ savingRole === perm.role ? 'กำลังบันทึก...' : 'บันทึกสิทธิ์' }}
               </button>
-              <span v-else class="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-1 rounded">
-                มีสิทธิ์สูงสุดทุกฟังก์ชัน
+              <span v-else-if="perm.role === 'SUPERADMIN'" class="text-[11px] font-medium text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-md">
+                สิทธิ์สูงสุดทุกฟังก์ชัน
               </span>
             </div>
 
             <!-- Permission Toggles -->
-            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <!-- Cancel Orders -->
               <label
                 :class="[
-                  'flex items-center justify-between rounded-lg border p-3 cursor-pointer transition',
+                  'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_cancel_orders ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200 bg-slate-50/50',
-                  perm.role === 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : ''
+                  perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
                 ]"
               >
                 <div>
-                  <span class="font-semibold text-slate-900">ยกเลิกคำสั่งซื้อ & คืนสต็อก</span>
-                  <p class="text-[11px] text-slate-500">อนุญาตให้กดยกเลิกบิลคำสั่งซื้อ</p>
+                  <span class="font-semibold text-slate-800">ยกเลิกคำสั่งซื้อ & คืนสต็อก</span>
+                  <p class="text-[11px] text-slate-500">อนุญาตให้กดยกเลิกบิล</p>
                 </div>
                 <input
                   type="checkbox"
                   v-model="perm.can_cancel_orders"
-                  :disabled="perm.role === 'SUPERADMIN'"
+                  :disabled="perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN'"
                   class="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
                 />
               </label>
@@ -221,19 +378,19 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
               <!-- Manage Inventory -->
               <label
                 :class="[
-                  'flex items-center justify-between rounded-lg border p-3 cursor-pointer transition',
+                  'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_manage_inventory ? 'border-blue-200 bg-blue-50/30' : 'border-slate-200 bg-slate-50/50',
-                  perm.role === 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : ''
+                  perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
                 ]"
               >
                 <div>
-                  <span class="font-semibold text-slate-900">จัดการคลัง & ปรับสต็อก</span>
-                  <p class="text-[11px] text-slate-500">รับสินค้าเข้าคลัง / เพิ่มสินค้าใหม่</p>
+                  <span class="font-semibold text-slate-800">จัดการคลัง & รับสต็อก</span>
+                  <p class="text-[11px] text-slate-500">รับสินค้าเข้าคลัง / เพิ่มสินค้า</p>
                 </div>
                 <input
                   type="checkbox"
                   v-model="perm.can_manage_inventory"
-                  :disabled="perm.role === 'SUPERADMIN'"
+                  :disabled="perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN'"
                   class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                 />
               </label>
@@ -241,19 +398,19 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
               <!-- Confirm Payment -->
               <label
                 :class="[
-                  'flex items-center justify-between rounded-lg border p-3 cursor-pointer transition',
+                  'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_confirm_payment ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-slate-50/50',
-                  perm.role === 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : ''
+                  perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
                 ]"
               >
                 <div>
-                  <span class="font-semibold text-slate-900">ยืนยันรับชำระเงิน</span>
-                  <p class="text-[11px] text-slate-500">กดอนุมัติสลิปโอนเงิน / รับเงิน</p>
+                  <span class="font-semibold text-slate-800">ยืนยันรับชำระเงิน</span>
+                  <p class="text-[11px] text-slate-500">อนุมัติการรับเงิน / ตรวจสลิป</p>
                 </div>
                 <input
                   type="checkbox"
                   v-model="perm.can_confirm_payment"
-                  :disabled="perm.role === 'SUPERADMIN'"
+                  :disabled="perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN'"
                   class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                 />
               </label>
@@ -261,54 +418,135 @@ async function handleChangeUserRole(user: AuthUser, newRole: string) {
               <!-- Export Data -->
               <label
                 :class="[
-                  'flex items-center justify-between rounded-lg border p-3 cursor-pointer transition',
+                  'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_export_data ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-slate-50/50',
-                  perm.role === 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : ''
+                  perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN' ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
                 ]"
               >
                 <div>
-                  <span class="font-semibold text-slate-900">ส่งออกข้อมูล Excel / CSV</span>
-                  <p class="text-[11px] text-slate-500">ดาวน์โหลดรายงานคำสั่งซื้อและสต็อก</p>
+                  <span class="font-semibold text-slate-800">ส่งออกข้อมูล Excel / CSV</span>
+                  <p class="text-[11px] text-slate-500">ดาวน์โหลดรายงานข้อมูล</p>
                 </div>
                 <input
                   type="checkbox"
                   v-model="perm.can_export_data"
-                  :disabled="perm.role === 'SUPERADMIN'"
+                  :disabled="perm.role === 'SUPERADMIN' || currentUser?.role !== 'SUPERADMIN'"
                   class="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
                 />
               </label>
             </div>
           </div>
         </div>
+      </div>
+    </div>
 
-        <!-- TAB 2: Users List & Role Assignment -->
-        <div v-else class="space-y-3">
-          <div
-            v-for="u in users"
-            :key="u.id"
-            class="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4"
-          >
-            <div>
-              <div class="text-sm font-bold text-slate-900">{{ u.full_name || 'ไม่ระบุชื่อ' }}</div>
-              <div class="text-xs text-slate-500">{{ u.email }}</div>
+    <!-- Nested Modal: Create New User (SuperAdmin Only) -->
+    <div
+      v-if="showCreateModal"
+      class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/50 p-4"
+      @click.self="showCreateModal = false"
+    >
+      <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <div class="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
+              <UserPlus class="h-4 w-4" />
             </div>
-
-            <div class="flex items-center gap-2">
-              <select
-                :value="u.role"
-                @change="handleChangeUserRole(u, ($event.target as HTMLSelectElement).value)"
-                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-purple-600 focus:outline-none"
-              >
-                <option value="SUPERADMIN">👑 SUPERADMIN</option>
-                <option value="ADMIN">🛡️ ADMIN</option>
-                <option value="STAFF">👤 STAFF</option>
-                <option value="VIEWER">👁️ VIEWER</option>
-              </select>
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">เพิ่มผู้ใช้งานใหม่</h4>
+              <p class="text-[11px] text-slate-500">สร้างบัญชีสำหรับเจ้าหน้าที่หรือทีมงานภายใน</p>
             </div>
           </div>
+          <button @click="showCreateModal = false" class="text-slate-400 hover:text-slate-600">
+            <X class="h-4 w-4" />
+          </button>
         </div>
+
+        <form @submit.prevent="handleCreateUser" class="space-y-3.5">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">ชื่อ - นามสกุล</label>
+            <div class="relative">
+              <User class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                v-model="newFullName"
+                type="text"
+                required
+                placeholder="เช่น สมศักดิ์ ขยันยิ่ง"
+                class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">อีเมลสำหรับทำงาน</label>
+            <div class="relative">
+              <Mail class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                v-model="newEmail"
+                type="email"
+                required
+                placeholder="staff@company.co.th"
+                class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">รหัสผ่านเริ่มต้น</label>
+            <div class="relative">
+              <Lock class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                v-model="newPassword"
+                type="password"
+                required
+                placeholder="อย่างน้อย 6 ตัวอักษร"
+                class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">บทบาท / ตำแหน่ง</label>
+            <select
+              v-model="newRole"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            >
+              <option value="STAFF">Staff (พนักงานขาย / ออกบิล)</option>
+              <option value="ADMIN">Admin (ผู้จัดการฝ่ายขาย)</option>
+              <option value="SUPERADMIN">Superadmin (เจ้าของระบบ)</option>
+              <option value="VIEWER">Viewer (ผู้ชมข้อมูล)</option>
+            </select>
+          </div>
+
+          <div v-if="createUserError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+            {{ createUserError }}
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-3">
+            <button
+              type="button"
+              @click="showCreateModal = false"
+              class="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              :disabled="isCreatingUser"
+              class="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              <template v-if="isCreatingUser">
+                <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+                กำลังสร้าง...
+              </template>
+              <template v-else>
+                <UserPlus class="h-3.5 w-3.5" />
+                สร้างบัญชีผู้ใช้
+              </template>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
 </template>
-

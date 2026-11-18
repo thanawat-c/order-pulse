@@ -21,6 +21,9 @@ import {
   LogOut,
   BarChart3,
   PackagePlus,
+  ChevronDown,
+  Settings,
+  Users,
 } from 'lucide-vue-next'
 import { api, getStoredUser, getStoredToken, setOnUnauthorized } from './services/api'
 import {
@@ -49,6 +52,31 @@ const activeTab = ref<'workbench' | 'orders' | 'inventory' | 'dashboard'>('workb
 const mobilePane = ref<'inbox' | 'chat' | 'order'>('order')
 const inventorySubTab = ref<'products' | 'movements'>('products')
 const showRoleModal = ref(false)
+const userMenuOpen = ref(false)
+
+function getUserInitials(name?: string): string {
+  if (!name) return 'U'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase()
+  }
+  return name.slice(0, 2).toUpperCase()
+}
+
+function getRoleLabel(role?: string): string {
+  switch (role) {
+    case 'SUPERADMIN':
+      return 'Superadmin'
+    case 'ADMIN':
+      return 'Admin'
+    case 'STAFF':
+      return 'Staff'
+    case 'VIEWER':
+      return 'Viewer'
+    default:
+      return role || 'Staff'
+  }
+}
 
 const canCancelOrders = computed(() => {
   if (!currentUser.value) return false
@@ -953,43 +981,62 @@ onUnmounted(() => {
           </nav>
         </div>
 
-        <div class="flex items-center gap-2">
-          <!-- Role & User Badge -->
-          <div class="hidden items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-xs sm:flex border border-slate-200/60">
-            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-            <span class="font-semibold text-slate-800">{{ currentUser.full_name || currentUser.email }}</span>
+        <!-- User Profile Dropdown Menu (Clean Enterprise Style) -->
+        <div class="relative">
+          <button
+            @click="userMenuOpen = !userMenuOpen"
+            class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-2 pr-2.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 focus:outline-none"
+          >
+            <div class="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold text-white">
+              {{ getUserInitials(currentUser.full_name || currentUser.email) }}
+            </div>
+            <span class="max-w-[120px] truncate font-semibold sm:max-w-[160px]">
+              {{ currentUser.full_name || currentUser.email }}
+            </span>
             <span
               :class="[
-                'rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase',
-                currentUser.role === 'SUPERADMIN' ? 'bg-purple-100 text-purple-800 border border-purple-200' :
-                currentUser.role === 'ADMIN' ? 'bg-blue-100 text-blue-800 border border-blue-200' :
-                currentUser.role === 'STAFF' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
-                'bg-slate-100 text-slate-700'
+                'rounded px-1.5 py-0.5 text-[10px] font-semibold border',
+                currentUser.role === 'SUPERADMIN' ? 'bg-purple-50 text-purple-700 border-purple-200' :
+                currentUser.role === 'ADMIN' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                currentUser.role === 'STAFF' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                'bg-slate-50 text-slate-600 border-slate-200'
               ]"
             >
-              {{ currentUser.role }}
+              {{ getRoleLabel(currentUser.role) }}
             </span>
+            <ChevronDown class="h-3.5 w-3.5 text-slate-400 transition-transform" :class="{ 'rotate-180': userMenuOpen }" />
+          </button>
+
+          <!-- Dropdown Popover -->
+          <div
+            v-if="userMenuOpen"
+            class="absolute right-0 top-full mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50 animate-in fade-in zoom-in-95 duration-100"
+            @click="userMenuOpen = false"
+          >
+            <div class="border-b border-slate-100 px-3 py-2 text-xs">
+              <div class="font-semibold text-slate-900 truncate">{{ currentUser.full_name || 'ผู้ใช้งาน' }}</div>
+              <div class="text-[11px] text-slate-500 truncate">{{ currentUser.email }}</div>
+            </div>
+
+            <div class="py-1 space-y-0.5">
+              <button
+                v-if="currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN'"
+                @click="showRoleModal = true"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
+              >
+                <Users class="h-4 w-4 text-slate-500" />
+                <span>จัดการทีมและสิทธิ์</span>
+              </button>
+
+              <button
+                @click="handleLogout"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
+              >
+                <LogOut class="h-4 w-4" />
+                <span>ออกจากระบบ</span>
+              </button>
+            </div>
           </div>
-
-          <!-- Superadmin Role Permissions Control Button -->
-          <button
-            v-if="currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN'"
-            @click="showRoleModal = true"
-            title="จัดการสิทธิ์แต่ละบทบาท (Role & Permissions)"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-700 transition hover:bg-purple-100"
-          >
-            <ShieldCheck class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">จัดการสิทธิ์ (RBAC)</span>
-          </button>
-
-          <button
-            @click="handleLogout"
-            title="ออกจากระบบ"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-rose-50 hover:text-rose-600"
-          >
-            <LogOut class="h-3.5 w-3.5" />
-            <span class="hidden sm:inline">ออกจากระบบ</span>
-          </button>
         </div>
       </div>
 
@@ -2374,6 +2421,7 @@ onUnmounted(() => {
 
     <RolePermissionModal
       :open="showRoleModal"
+      :current-user="currentUser"
       @close="showRoleModal = false"
       @permissions-updated="loadAllData"
     />
