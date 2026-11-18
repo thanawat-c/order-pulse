@@ -4,6 +4,7 @@ import { X, ShieldCheck, Users, Check, AlertCircle, Save, Plus, Trash2, UserPlus
 import { api } from '../services/api'
 import type { RolePermission, AuthUser } from '../types/order'
 import CustomSelect, { type SelectOption } from './ui/CustomSelect.vue'
+import ConfirmDialog from './ui/ConfirmDialog.vue'
 
 const roleOptions: SelectOption[] = [
   { value: 'SUPERADMIN', label: 'Superadmin', description: 'เจ้าของระบบ / สิทธิ์สูงสุดทุกฟังก์ชัน' },
@@ -172,17 +173,29 @@ async function handleCreateUser() {
   }
 }
 
-async function handleDeleteUser(user: AuthUser) {
-  if (!confirm(`ต้องการลบบัญชีผู้ใช้ "${user.full_name || user.email}" ใช่หรือไม่?`)) return
+const userToDelete = ref<AuthUser | null>(null)
+const isDeletingUser = ref(false)
+
+function promptDeleteUser(user: AuthUser) {
+  userToDelete.value = user
+}
+
+async function confirmDeleteUser() {
+  if (!userToDelete.value) return
+  isDeletingUser.value = true
   successMsg.value = ''
   errorMsg.value = ''
   try {
+    const user = userToDelete.value
     await api.deleteUser(user.id)
     users.value = users.value.filter((u) => u.id !== user.id)
     successMsg.value = `ลบบัญชี "${user.full_name || user.email}" เรียบร้อยแล้ว`
     emit('permissions-updated')
+    userToDelete.value = null
   } catch (err: any) {
     errorMsg.value = err.message || 'ไม่สามารถลบผู้ใช้งานได้'
+  } finally {
+    isDeletingUser.value = false
   }
 }
 </script>
@@ -310,7 +323,7 @@ async function handleDeleteUser(user: AuthUser) {
               <button
                 v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id"
                 type="button"
-                @click="handleDeleteUser(u)"
+                @click="promptDeleteUser(u)"
                 title="ลบผู้ใช้งาน"
                 class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
               >
@@ -548,5 +561,19 @@ async function handleDeleteUser(user: AuthUser) {
         </form>
       </div>
     </div>
+
+    <!-- Confirm Delete User Dialog (Custom UI Component) -->
+    <ConfirmDialog
+      :open="!!userToDelete"
+      title="ยืนยันการลบบัญชีผู้ใช้งาน"
+      :message="`ต้องการลบบัญชีผู้ใช้ '${userToDelete?.full_name || userToDelete?.email}' ใช่หรือไม่? บัญชีนี้จะไม่สามารถเข้าสู่ระบบหรือเข้าถึงข้อมูลคำสั่งซื้อและสต็อกสินค้าได้อีกต่อไป`"
+      confirm-label="ยืนยันลบบัญชี"
+      cancel-label="ยกเลิก"
+      variant="danger"
+      :loading="isDeletingUser"
+      @confirm="confirmDeleteUser"
+      @cancel="userToDelete = null"
+      @close="userToDelete = null"
+    />
   </div>
 </template>
