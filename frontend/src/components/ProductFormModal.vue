@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { X, Package, Barcode, Truck, ArrowRightLeft, DollarSign, Tag, Info } from 'lucide-vue-next'
 import type { Product } from '../types/order'
+import ProductSelectDropdown from './ui/ProductSelectDropdown.vue'
 
 const props = defineProps<{
   open: boolean
@@ -315,15 +316,11 @@ function handleSubmit() {
             <ArrowRightLeft class="h-3.5 w-3.5 text-indigo-500" />
             สินค้าทดแทนแนะนำ (เมื่อสินค้าชิ้นนี้หมดสต็อก)
           </label>
-          <select
+          <ProductSelectDropdown
             v-model="substituteSku"
-            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-          >
-            <option value="">-- ไม่ระบุสินค้าทดแทน --</option>
-            <option v-for="sub in availableSubstitutes" :key="sub.id" :value="sub.sku">
-              {{ sub.sku }} : {{ sub.name }} (คงเหลือ: {{ sub.stock }} {{ sub.unit }})
-            </option>
-          </select>
+            :products="availableSubstitutes"
+            placeholder="-- ไม่ระบุสินค้าทดแทน --"
+          />
           <p class="mt-1 text-[11px] text-slate-500">
             เมื่อลูกค้าสั่งสินค้านี้แต่ของในคลังหมด บอท AI จะแนะนำสินค้านี้เป็นตัวเลือกแรกทันที
           </p>

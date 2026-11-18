@@ -45,7 +45,16 @@ import LoginView from './components/LoginView.vue'
 import RestockModal from './components/RestockModal.vue'
 import ProductFormModal from './components/ProductFormModal.vue'
 import RolePermissionModal from './components/RolePermissionModal.vue'
+import CustomSelect, { type SelectOption } from './components/ui/CustomSelect.vue'
 import { ShieldCheck, UserCheck } from 'lucide-vue-next'
+
+const cancelReasonOptions: SelectOption[] = [
+  { value: 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ', label: 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ' },
+  { value: 'สินค้าหมดสต็อกกะทันหัน', label: 'สินค้าหมดสต็อกกะทันหัน' },
+  { value: 'ข้อมูลที่อยู่จัดส่งหรือเบอร์ติดต่อไม่ถูกต้อง', label: 'ข้อมูลที่อยู่จัดส่งหรือเบอร์ติดต่อไม่ถูกต้อง' },
+  { value: 'ลูกค้าเปลี่ยนใจสั่งซื้อรายการอื่น', label: 'ลูกค้าเปลี่ยนใจสั่งซื้อรายการอื่น' },
+  { value: 'custom', label: 'ระบุเหตุผลอื่นๆ...' },
+]
 
 const currentUser = ref<AuthUser | null>(getStoredToken() ? getStoredUser() : null)
 const activeTab = ref<'workbench' | 'orders' | 'inventory' | 'dashboard'>('workbench')
@@ -2456,16 +2465,11 @@ onUnmounted(() => {
           <label class="block text-xs font-semibold text-slate-700 mb-1.5">
             ระบุเหตุผลการยกเลิก <span class="font-normal text-slate-500">(จะส่งแจ้งเตือนเข้า LINE ลูกค้า):</span>
           </label>
-          <select
+          <CustomSelect
             v-model="cancelOrderReason"
-            class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-xs focus:border-rose-500 focus:outline-hidden"
-          >
-            <option value="ลูกค้าร้องขอยกเลิกคำสั่งซื้อ">ลูกค้าร้องขอยกเลิกคำสั่งซื้อ</option>
-            <option value="สินค้าหมดสต็อกกะทันหัน">สินค้าหมดสต็อกกะทันหัน</option>
-            <option value="ข้อมูลที่อยู่จัดส่งหรือเบอร์ติดต่อไม่ถูกต้อง">ข้อมูลที่อยู่จัดส่งหรือเบอร์ติดต่อไม่ถูกต้อง</option>
-            <option value="ลูกค้าเปลี่ยนใจสั่งซื้อรายการอื่น">ลูกค้าเปลี่ยนใจสั่งซื้อรายการอื่น</option>
-            <option value="custom">ระบุเหตุผลอื่นๆ...</option>
-          </select>
+            :options="cancelReasonOptions"
+            size="sm"
+          />
           <input
             v-if="cancelOrderReason === 'custom'"
             v-model="customCancelReason"

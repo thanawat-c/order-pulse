@@ -3,6 +3,14 @@ import { ref, watch } from 'vue'
 import { X, ShieldCheck, Users, Check, AlertCircle, Save, Plus, Trash2, UserPlus, Lock, Mail, User } from 'lucide-vue-next'
 import { api } from '../services/api'
 import type { RolePermission, AuthUser } from '../types/order'
+import CustomSelect, { type SelectOption } from './ui/CustomSelect.vue'
+
+const roleOptions: SelectOption[] = [
+  { value: 'SUPERADMIN', label: 'Superadmin', description: 'เจ้าของระบบ / สิทธิ์สูงสุดทุกฟังก์ชัน' },
+  { value: 'ADMIN', label: 'Admin', description: 'ผู้จัดการฝ่ายขาย / จัดการคำสั่งซื้อและสต็อก' },
+  { value: 'STAFF', label: 'Staff', description: 'พนักงานขาย / รับออเดอร์ (ล็อกปุ่มยกเลิกบิล)' },
+  { value: 'VIEWER', label: 'Viewer', description: 'ผู้ชมข้อมูลทั่วไป' },
+]
 
 const props = defineProps<{
   open: boolean
@@ -283,17 +291,14 @@ async function handleDeleteUser(user: AuthUser) {
 
             <div class="flex items-center gap-2.5">
               <!-- Role Selector (SuperAdmin can change, others see badge) -->
-              <select
-                v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id"
-                :value="u.role"
-                @change="handleChangeUserRole(u, ($event.target as HTMLSelectElement).value)"
-                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
-              >
-                <option value="SUPERADMIN">Superadmin</option>
-                <option value="ADMIN">Admin / ผู้จัดการ</option>
-                <option value="STAFF">Staff / พนักงาน</option>
-                <option value="VIEWER">Viewer / ผู้ชม</option>
-              </select>
+              <div v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id" class="w-40">
+                <CustomSelect
+                  :model-value="u.role"
+                  :options="roleOptions"
+                  size="sm"
+                  @update:model-value="handleChangeUserRole(u, String($event))"
+                />
+              </div>
               <span
                 v-else
                 :class="['rounded-md border px-2 py-0.5 text-xs font-medium', getRoleBadgeClass(u.role)]"
@@ -507,15 +512,10 @@ async function handleDeleteUser(user: AuthUser) {
 
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-700">บทบาท / ตำแหน่ง</label>
-            <select
+            <CustomSelect
               v-model="newRole"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-            >
-              <option value="STAFF">Staff (พนักงานขาย / ออกบิล)</option>
-              <option value="ADMIN">Admin (ผู้จัดการฝ่ายขาย)</option>
-              <option value="SUPERADMIN">Superadmin (เจ้าของระบบ)</option>
-              <option value="VIEWER">Viewer (ผู้ชมข้อมูล)</option>
-            </select>
+              :options="roleOptions"
+            />
           </div>
 
           <div v-if="createUserError" class="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
