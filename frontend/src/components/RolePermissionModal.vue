@@ -203,12 +203,12 @@ async function confirmDeleteUser() {
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4 backdrop-blur-xs"
     @click.self="emit('close')"
   >
     <div class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
       <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-6 py-4">
+      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-6 sm:py-4">
         <div>
           <h3 class="text-base font-bold text-slate-900">การจัดการทีมและสิทธิ์การใช้งาน</h3>
           <p class="text-xs text-slate-500">จัดการรายชื่อผู้ใช้งานและกำหนดสิทธิ์การทำงานของแต่ละบทบาท</p>
@@ -222,13 +222,13 @@ async function confirmDeleteUser() {
       </div>
 
       <!-- Navigation Tabs -->
-      <div class="flex items-center justify-between border-b border-slate-200 bg-white px-6">
-        <div class="flex">
+      <div class="flex flex-col gap-2 border-b border-slate-200 bg-white px-4 pt-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pt-0">
+        <div class="flex overflow-x-auto">
           <button
             type="button"
             @click="activeTab = 'users'"
             :class="[
-              'flex items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
+              'flex shrink-0 items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
               activeTab === 'users'
                 ? 'border-slate-900 text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-900',
@@ -241,14 +241,14 @@ async function confirmDeleteUser() {
             type="button"
             @click="activeTab = 'permissions'"
             :class="[
-              'ml-6 flex items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
+              'ml-4 sm:ml-6 flex shrink-0 items-center gap-2 border-b-2 py-3 text-xs font-semibold transition',
               activeTab === 'permissions'
                 ? 'border-slate-900 text-slate-900'
                 : 'border-transparent text-slate-500 hover:text-slate-900',
             ]"
           >
             <ShieldCheck class="h-4 w-4" />
-            กำหนดสิทธิ์แต่ละบทบาท (Role Matrix)
+            กำหนดสิทธิ์ (Role Matrix)
           </button>
         </div>
 
@@ -257,7 +257,7 @@ async function confirmDeleteUser() {
           v-if="activeTab === 'users' && currentUser?.role === 'SUPERADMIN'"
           type="button"
           @click="showCreateModal = true"
-          class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+          class="mb-2 sm:mb-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
         >
           <Plus class="h-3.5 w-3.5" />
           เพิ่มผู้ใช้งานใหม่
@@ -265,17 +265,17 @@ async function confirmDeleteUser() {
       </div>
 
       <!-- Notification Alerts -->
-      <div v-if="successMsg" class="mx-6 mt-4 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+      <div v-if="successMsg" class="mx-4 sm:mx-6 mt-3 sm:mt-4 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
         <Check class="h-4 w-4 shrink-0" />
         {{ successMsg }}
       </div>
-      <div v-if="errorMsg" class="mx-6 mt-4 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+      <div v-if="errorMsg" class="mx-4 sm:mx-6 mt-3 sm:mt-4 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
         <AlertCircle class="h-4 w-4 shrink-0" />
         {{ errorMsg }}
       </div>
 
       <!-- Body Content -->
-      <div class="flex-1 overflow-y-auto p-6">
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6">
         <div v-if="loading" class="flex h-48 items-center justify-center">
           <span class="h-6 w-6 animate-spin rounded-full border-2 border-slate-900 border-t-transparent"></span>
         </div>
@@ -285,26 +285,26 @@ async function confirmDeleteUser() {
           <div
             v-for="u in users"
             :key="u.id"
-            class="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 transition hover:border-slate-300"
+            class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 transition hover:border-slate-300"
           >
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700 border border-slate-200">
                 {{ getInitials(u.full_name || u.email) }}
               </div>
-              <div>
+              <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
-                  <span class="text-sm font-semibold text-slate-900">{{ u.full_name || 'ไม่ระบุชื่อ' }}</span>
-                  <span v-if="u.id === currentUser?.id" class="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600">
+                  <span class="truncate text-sm font-semibold text-slate-900">{{ u.full_name || 'ไม่ระบุชื่อ' }}</span>
+                  <span v-if="u.id === currentUser?.id" class="shrink-0 rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600">
                     บัญชีของคุณ
                   </span>
                 </div>
-                <div class="text-xs text-slate-500">{{ u.email }}</div>
+                <div class="truncate text-xs text-slate-500">{{ u.email }}</div>
               </div>
             </div>
 
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center justify-between sm:justify-end gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
               <!-- Role Selector (SuperAdmin can change, others see badge) -->
-              <div v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id" class="w-40">
+              <div v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id" class="flex-1 sm:w-40 sm:flex-initial">
                 <CustomSelect
                   :model-value="u.role"
                   :options="roleOptions"
@@ -325,7 +325,7 @@ async function confirmDeleteUser() {
                 type="button"
                 @click="promptDeleteUser(u)"
                 title="ลบผู้ใช้งาน"
-                class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
               >
                 <Trash2 class="h-3.5 w-3.5" />
               </button>

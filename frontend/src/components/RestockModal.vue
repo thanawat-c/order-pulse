@@ -76,31 +76,31 @@ function handleSubmit() {
 <template>
   <div
     v-if="product"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4 backdrop-blur-xs"
     @click.self="emit('close')"
   >
     <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
       <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-6 py-4">
+      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-6 sm:py-4">
         <div class="flex items-center gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
-            <PackagePlus class="h-5 w-5" />
+          <div class="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
+            <PackagePlus class="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
-          <div>
-            <h3 class="text-base font-bold text-slate-900">บันทึกรับสินค้าเข้าคลัง (Goods Receipt)</h3>
-            <p class="text-xs text-slate-500">บันทึกรายการรับเข้า สต็อก ต้นทุน และประวัติตรวจรับสินค้า</p>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 truncate">บันทึกรับสินค้าเข้าคลัง (Goods Receipt)</h3>
+            <p class="text-[11px] sm:text-xs text-slate-500 truncate">บันทึกรายการรับเข้า สต็อก ต้นทุน และประวัติตรวจรับสินค้า</p>
           </div>
         </div>
         <button
           @click="emit('close')"
-          class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
         >
           <X class="h-4 w-4" />
         </button>
       </div>
 
       <!-- Body -->
-      <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-6 space-y-4">
+      <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
         <!-- Product Summary Header -->
         <div class="rounded-xl border border-blue-100 bg-blue-50/40 p-4">
           <div class="flex items-center justify-between">
