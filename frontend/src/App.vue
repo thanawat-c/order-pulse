@@ -24,6 +24,14 @@ import {
   ChevronDown,
   Settings,
   Users,
+  ArrowRight,
+  CircleDollarSign,
+  Wallet,
+  CreditCard,
+  Boxes,
+  Flame,
+  TrendingUp,
+  Zap,
 } from 'lucide-vue-next'
 import { api, getStoredUser, getStoredToken, setOnUnauthorized } from './services/api'
 import {
@@ -376,6 +384,108 @@ const filteredOrders = computed(() => {
     )
   })
 })
+
+interface TopSellerItem {
+  sku: string
+  name: string
+  category: string
+  quantity: number
+  unit: string
+  revenue: number
+  percent: number
+}
+
+const topSellingProducts = computed<TopSellerItem[]>(() => {
+  const map = new Map<string, { sku: string; name: string; category: string; quantity: number; unit: string; revenue: number }>()
+
+  const activeOrders = orders.value.filter((o) => o.status !== 'CANCELLED')
+  for (const ord of activeOrders) {
+    if (!ord.items) continue
+    for (const item of ord.items) {
+      const key = item.sku || item.product_name
+      const existing = map.get(key)
+      if (existing) {
+        existing.quantity += item.quantity
+        existing.revenue += item.line_total
+      } else {
+        const matchedP = products.value.find((p) => p.sku === item.sku || p.name === item.product_name)
+        map.set(key, {
+          sku: item.sku || (matchedP?.sku || '-'),
+          name: item.product_name,
+          category: matchedP?.category || 'ทั่วไป',
+          quantity: item.quantity,
+          unit: item.unit || 'ชิ้น',
+          revenue: item.line_total,
+        })
+      }
+    }
+  }
+
+  const list = Array.from(map.values()).sort((a, b) => b.quantity - a.quantity).slice(0, 5)
+  const maxQty = list.length > 0 ? Math.max(...list.map((i) => i.quantity)) : 1
+
+  return list.map((item) => ({
+    ...item,
+    percent: Math.min(100, Math.round((item.quantity / maxQty) * 100)),
+  }))
+})
+
+const paymentBreakdown = computed(() => {
+  const activeOrders = orders.value.filter((o) => o.status !== 'CANCELLED')
+  let paid = 0
+  let slip = 0
+  let credit = 0
+  let unpaid = 0
+
+  for (const ord of activeOrders) {
+    if (ord.payment_status === 'PAID') {
+      paid += ord.grand_total
+    } else if (ord.payment_status === 'SLIP_UPLOADED') {
+      slip += ord.grand_total
+    } else if (ord.payment_status === 'CREDIT') {
+      credit += ord.grand_total
+    } else {
+      unpaid += ord.grand_total
+    }
+  }
+
+  const total = paid + slip + credit + unpaid
+  return {
+    paid,
+    slip,
+    credit,
+    unpaid,
+    total,
+    paidPercent: total > 0 ? Math.round((paid / total) * 100) : 0,
+    slipPercent: total > 0 ? Math.round((slip / total) * 100) : 0,
+    creditPercent: total > 0 ? Math.round((credit / total) * 100) : 0,
+    unpaidPercent: total > 0 ? Math.round((unpaid / total) * 100) : 0,
+  }
+})
+
+const urgentActionItems = computed(() => {
+  const pendingChats = inboxMessages.value.filter((m) => m.status === 'PENDING').length
+  const outOfStock = products.value.filter((p) => p.stock === 0).length
+  const pendingSlips = orders.value.filter((o) => o.status !== 'CANCELLED' && o.payment_status === 'SLIP_UPLOADED').length
+  const lowStock = products.value.filter((p) => p.stock > 0 && p.stock <= p.min_stock).length
+  return {
+    pendingChats,
+    outOfStock,
+    pendingSlips,
+    lowStock,
+    hasUrgent: pendingChats > 0 || outOfStock > 0 || pendingSlips > 0,
+  }
+})
+
+function handleQuickRestock() {
+  const target = products.value.find((p) => p.stock <= p.min_stock) || products.value[0]
+  if (target) {
+    openRestockModal(target)
+  } else {
+    activeTab.value = 'inventory'
+    inventorySubTab.value = 'products'
+  }
+}
 
 function generateIdempotencyKey(): string {
   return `ORD-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`
@@ -2485,56 +2595,146 @@ onUnmounted(() => {
 
       <!-- ==================== TAB 4: DASHBOARD / OVERVIEW (ภาพรวม) ==================== -->
       <div v-if="activeTab === 'dashboard'" class="space-y-4">
-        <!-- KPI Summary Cards -->
+        <!-- 1. Urgent Action Center Banner (แจ้งเตือนงานค้างด่วน) -->
+        <div
+          v-if="urgentActionItems.hasUrgent"
+          class="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/90 via-amber-50/40 to-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="flex items-center gap-3">
+            <span class="relative flex h-3 w-3 shrink-0">
+              <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+              <span class="relative inline-flex h-3 w-3 rounded-full bg-amber-500"></span>
+            </span>
+            <div>
+              <div class="text-xs font-bold text-amber-950">สิ่งที่ต้องจัดการด่วน (Action Required)</div>
+              <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-amber-900">
+                <span v-if="urgentActionItems.pendingChats > 0" class="font-semibold text-blue-900">
+                  {{ urgentActionItems.pendingChats }} แชทลูกค้ารอเปิดบิล
+                </span>
+                <span v-if="urgentActionItems.pendingChats > 0 && urgentActionItems.outOfStock > 0">•</span>
+                <span v-if="urgentActionItems.outOfStock > 0" class="font-semibold text-rose-700">
+                  {{ urgentActionItems.outOfStock }} สินค้าหมดสต็อก
+                </span>
+                <span v-if="urgentActionItems.pendingSlips > 0">•</span>
+                <span v-if="urgentActionItems.pendingSlips > 0" class="font-semibold text-emerald-800">
+                  {{ urgentActionItems.pendingSlips }} สลิปรอตรวจรับเงิน
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              v-if="urgentActionItems.pendingChats > 0"
+              @click="activeTab = 'workbench'; mobilePane = 'inbox'"
+              class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+            >
+              <span>ไปที่คิวแชท</span>
+              <ArrowRight class="h-3.5 w-3.5" />
+            </button>
+            <button
+              v-else-if="urgentActionItems.outOfStock > 0"
+              @click="handleQuickRestock"
+              class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+            >
+              <span>เติมสต็อกด่วน</span>
+              <ArrowRight class="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Refined KPI Cards (4 Cards with Icons & Context) -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-xl border border-slate-200 bg-white p-4">
-            <div class="text-xs font-medium text-slate-500">ยอดขายสุทธิ (รวม VAT)</div>
-            <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
-              ฿{{ formatCurrency(stats?.total_revenue || 0) }}
+          <!-- Card 1: Revenue -->
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="text-xs font-medium text-slate-500">ยอดขายสุทธิสะสม</span>
+                <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                  ฿{{ formatCurrency(stats?.total_revenue || 0) }}
+                </div>
+              </div>
+              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
+                <CircleDollarSign class="h-5 w-5" />
+              </div>
             </div>
-            <div class="mt-1 text-xs text-emerald-600">คำนวณเฉพาะบิลที่ยืนยันแล้ว</div>
-          </div>
-
-          <div class="rounded-xl border border-slate-200 bg-white p-4">
-            <div class="text-xs font-medium text-slate-500">คำสั่งซื้อที่ยืนยันแล้ว</div>
-            <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
-              {{ stats?.total_orders || 0 }}
-              <span class="text-sm font-normal text-slate-500">บิล</span>
-            </div>
-            <div class="mt-1 text-xs text-slate-500">
-              แชทรอตรวจสอบ: <span class="font-semibold text-slate-800">{{ pendingInboxCount }} รายการ</span>
-            </div>
-          </div>
-
-          <div class="rounded-xl border border-slate-200 bg-white p-4">
-            <div class="text-xs font-medium text-slate-500">สินค้าต้องเติมสต็อก</div>
-            <div class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">
-              {{ (stats?.low_stock_count || 0) + (stats?.out_of_stock_count || 0) }}
-              <span class="text-sm font-normal text-slate-500">รายการ</span>
-            </div>
-            <div class="mt-1 text-xs text-slate-500">
-              หมดสต็อก {{ stats?.out_of_stock_count || 0 }} • ใกล้หมด {{ stats?.low_stock_count || 0 }}
+            <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+              <span class="text-slate-500">บิลยืนยันแล้ว:</span>
+              <span class="font-semibold text-emerald-700">{{ stats?.total_orders || 0 }} บิล</span>
             </div>
           </div>
 
-          <div class="rounded-xl border border-slate-200 bg-white p-4">
-            <div class="text-xs font-medium text-slate-500">สินค้าในคลังทั้งหมด</div>
-            <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
-              {{ products.length }}
-              <span class="text-sm font-normal text-slate-500">รายการ</span>
+          <!-- Card 2: Cash Flow / Paid -->
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="text-xs font-medium text-slate-500">รับชำระแล้ว (เงินสด/โอน)</span>
+                <div class="mt-1.5 text-2xl font-bold tabular-nums text-blue-700">
+                  ฿{{ formatCurrency(paymentBreakdown.paid) }}
+                </div>
+              </div>
+              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
+                <Wallet class="h-5 w-5" />
+              </div>
             </div>
-            <div class="mt-1 text-xs text-slate-500">
-              พร้อมขาย {{ products.filter((p) => p.stock > p.min_stock).length }} รายการ
+            <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+              <span class="text-slate-500">เครดิต 30 วัน:</span>
+              <span class="font-semibold text-purple-700">฿{{ formatCurrency(paymentBreakdown.credit) }}</span>
+            </div>
+          </div>
+
+          <!-- Card 3: Stock Warning -->
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="text-xs font-medium text-slate-500">สินค้าต้องเติมสต็อก</span>
+                <div class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">
+                  {{ (stats?.low_stock_count || 0) + (stats?.out_of_stock_count || 0) }}
+                  <span class="text-sm font-normal text-slate-500">รายการ</span>
+                </div>
+              </div>
+              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
+                <AlertTriangle class="h-5 w-5" />
+              </div>
+            </div>
+            <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+              <span class="text-slate-500">หมดสต็อก:</span>
+              <span class="font-semibold text-rose-600">{{ stats?.out_of_stock_count || 0 }} • ใกล้หมด {{ stats?.low_stock_count || 0 }}</span>
+            </div>
+          </div>
+
+          <!-- Card 4: Inventory Ready -->
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="text-xs font-medium text-slate-500">สินค้าพร้อมขายในคลัง</span>
+                <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
+                  {{ products.filter((p) => p.stock > p.min_stock).length }}
+                  <span class="text-sm font-normal text-slate-500">/ {{ products.length }} รายการ</span>
+                </div>
+              </div>
+              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
+                <Boxes class="h-5 w-5" />
+              </div>
+            </div>
+            <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+              <span class="text-slate-500">พร้อมขาย:</span>
+              <span class="font-semibold text-emerald-700">
+                {{ products.length > 0 ? Math.round((products.filter((p) => p.stock > p.min_stock).length / products.length) * 100) : 0 }}% ของคลัง
+              </span>
             </div>
           </div>
         </div>
 
-        <!-- Two-Column Overview: Low Stock Alerts & Recent Confirmed Orders -->
+        <!-- 3. Middle Row: Low Stock Alerts & Recent Confirmed Orders -->
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <!-- Low Stock Alert Card -->
-          <div class="rounded-xl border border-slate-200 bg-white p-5">
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <div class="mb-3 flex items-center justify-between">
-              <h3 class="text-sm font-bold text-slate-900">สินค้าใกล้หมด / หมดสต็อก</h3>
+              <div class="flex items-center gap-2">
+                <AlertTriangle class="h-4 w-4 text-amber-500" />
+                <h3 class="text-sm font-bold text-slate-900">สินค้าใกล้หมด / หมดสต็อก</h3>
+              </div>
               <button
                 @click="activeTab = 'inventory'; inventorySubTab = 'products'"
                 class="text-xs font-semibold text-blue-600 hover:underline"
@@ -2545,32 +2745,32 @@ onUnmounted(() => {
 
             <div
               v-if="products.filter((p) => p.stock <= p.min_stock).length === 0"
-              class="rounded-lg bg-emerald-50 p-6 text-center text-sm font-medium text-emerald-700"
+              class="rounded-xl bg-emerald-50/70 p-6 text-center text-sm font-medium text-emerald-700 border border-emerald-100"
             >
-              สต็อกสินค้าทุกรายการอยู่ในเกณฑ์ปกติ
+              สต็อกสินค้าทุกรายการอยู่ในเกณฑ์ปกติ พร้อมขายครบถ้วน
             </div>
-            <div v-else class="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
               <div
                 v-for="prod in products.filter((p) => p.stock <= p.min_stock)"
                 :key="prod.id"
-                class="flex items-center justify-between gap-3 p-3.5 text-sm"
+                class="flex items-center justify-between gap-3 p-3.5 text-sm transition hover:bg-slate-50/70"
               >
                 <div class="min-w-0">
-                  <div class="truncate font-medium text-slate-900">{{ prod.name }}</div>
+                  <div class="truncate font-semibold text-slate-900">{{ prod.name }}</div>
                   <div class="mt-0.5 text-xs text-slate-500">{{ prod.sku }} • เกณฑ์ขั้นต่ำ {{ prod.min_stock }} {{ prod.unit }}</div>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                   <span
                     :class="[
                       'rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
-                      prod.stock === 0 ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800',
+                      prod.stock === 0 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-800 border border-amber-200',
                     ]"
                   >
                     {{ prod.stock === 0 ? 'หมดสต็อก' : `เหลือ ${prod.stock} ${prod.unit}` }}
                   </span>
                   <button
                     @click="openRestockModal(prod)"
-                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
                   >
                     รับสต็อก
                   </button>
@@ -2580,9 +2780,12 @@ onUnmounted(() => {
           </div>
 
           <!-- Recent Orders Card -->
-          <div class="rounded-xl border border-slate-200 bg-white p-5">
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <div class="mb-3 flex items-center justify-between">
-              <h3 class="text-sm font-bold text-slate-900">คำสั่งซื้อล่าสุด</h3>
+              <div class="flex items-center gap-2">
+                <Receipt class="h-4 w-4 text-slate-500" />
+                <h3 class="text-sm font-bold text-slate-900">คำสั่งซื้อล่าสุด</h3>
+              </div>
               <button
                 @click="activeTab = 'orders'"
                 class="text-xs font-semibold text-blue-600 hover:underline"
@@ -2593,38 +2796,198 @@ onUnmounted(() => {
 
             <div
               v-if="orders.length === 0"
-              class="rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-400"
+              class="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-400"
             >
-              ยังไม่มีคำสั่งซื้อ
+              ยังไม่มีคำสั่งซื้อในระบบ
             </div>
-            <div v-else class="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            <div v-else class="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
               <div
                 v-for="ord in orders.slice(0, 5)"
                 :key="ord.id"
-                class="flex items-center justify-between gap-3 p-3.5 text-sm"
+                class="flex items-center justify-between gap-3 p-3.5 text-sm transition hover:bg-slate-50/70"
               >
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
-                    <span class="font-semibold text-slate-900">{{ ord.order_number }}</span>
+                    <span class="font-bold text-slate-900">{{ ord.order_number }}</span>
                     <span
                       v-if="ord.status === 'CANCELLED'"
-                      class="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-600"
+                      class="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600"
                     >
                       ยกเลิกแล้ว
                     </span>
-                    <span class="truncate text-slate-600">{{ ord.customer_name }}</span>
+                    <span class="truncate text-xs font-medium text-slate-600">{{ ord.customer_name }}</span>
                   </div>
                   <div class="mt-0.5 text-xs text-slate-400">{{ formatDate(ord.created_at) }}</div>
                 </div>
                 <div class="flex shrink-0 items-center gap-2.5">
-                  <span class="font-semibold tabular-nums text-slate-900">฿{{ formatCurrency(ord.grand_total) }}</span>
+                  <span class="font-bold tabular-nums text-slate-900">฿{{ formatCurrency(ord.grand_total) }}</span>
                   <button
                     @click="selectedInvoiceOrder = ord"
-                    class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 shadow-2xs"
                   >
                     ดูเอกสาร
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Bottom Row: Top 5 Best-Sellers & Cash Flow / Quick Actions (Fills the screen with high-value operational insights!) -->
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- Top Selling Hero SKUs -->
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+            <div class="mb-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <Flame class="h-4 w-4 text-amber-500" />
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">สินค้าขายดีสะสม 5 อันดับแรก (Hero SKUs)</h3>
+                  <p class="text-[11px] text-slate-500">คำนวณจากยอดสั่งซื้อของบิลที่ยืนยันแล้วทั้งหมด</p>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="topSellingProducts.length === 0" class="rounded-xl bg-slate-50 p-8 text-center text-xs text-slate-400">
+              ยังไม่มีข้อมูลการขายสินค้า
+            </div>
+            <div v-else class="space-y-3">
+              <div
+                v-for="(item, idx) in topSellingProducts"
+                :key="item.sku"
+                class="rounded-xl border border-slate-100 bg-slate-50/50 p-3 transition hover:bg-slate-50 hover:border-slate-200"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span
+                      :class="[
+                        'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold',
+                        idx === 0 ? 'bg-amber-100 text-amber-800 border border-amber-200' :
+                        idx === 1 ? 'bg-slate-200 text-slate-800' :
+                        idx === 2 ? 'bg-orange-100 text-orange-800 border border-orange-200' :
+                        'bg-slate-100 text-slate-600'
+                      ]"
+                    >
+                      #{{ idx + 1 }}
+                    </span>
+                    <div class="min-w-0">
+                      <div class="truncate text-xs font-bold text-slate-900">{{ item.name }}</div>
+                      <div class="text-[11px] text-slate-500">{{ item.sku }} • {{ item.category }}</div>
+                    </div>
+                  </div>
+
+                  <div class="text-right shrink-0">
+                    <div class="text-xs font-bold tabular-nums text-slate-900">{{ item.quantity }} {{ item.unit }}</div>
+                    <div class="text-[11px] font-semibold text-emerald-700 tabular-nums">฿{{ formatCurrency(item.revenue) }}</div>
+                  </div>
+                </div>
+
+                <!-- Relative sales progress bar -->
+                <div class="mt-2 h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                  <div
+                    class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 transition-all duration-300"
+                    :style="{ width: item.percent + '%' }"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cash Flow Breakdown & Quick Actions -->
+          <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+            <div>
+              <div class="mb-3 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <TrendingUp class="h-4 w-4 text-emerald-600" />
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-900">สัดส่วนการชำระเงิน & ลูกหนี้การค้า</h3>
+                    <p class="text-[11px] text-slate-500">โครงสร้างกระแสเงินสดจากยอดขายรวม</p>
+                  </div>
+                </div>
+                <span class="text-xs font-bold tabular-nums text-slate-900">
+                  รวม ฿{{ formatCurrency(paymentBreakdown.total) }}
+                </span>
+              </div>
+
+              <!-- Segmented Progress Bar -->
+              <div class="h-3 w-full rounded-full bg-slate-100 p-0.5 flex overflow-hidden border border-slate-200/60 mb-4">
+                <div
+                  v-if="paymentBreakdown.paidPercent > 0"
+                  class="bg-emerald-500 rounded-l-full h-full transition-all"
+                  :style="{ width: paymentBreakdown.paidPercent + '%' }"
+                  title="ชำระแล้ว"
+                ></div>
+                <div
+                  v-if="paymentBreakdown.creditPercent > 0"
+                  class="bg-purple-500 h-full transition-all"
+                  :style="{ width: paymentBreakdown.creditPercent + '%' }"
+                  title="เครดิต 30 วัน"
+                ></div>
+                <div
+                  v-if="paymentBreakdown.slipPercent > 0"
+                  class="bg-blue-500 h-full transition-all"
+                  :style="{ width: paymentBreakdown.slipPercent + '%' }"
+                  title="รอตรวจสลิป"
+                ></div>
+              </div>
+
+              <!-- Breakdown Grid -->
+              <div class="grid grid-cols-2 gap-3 mb-5">
+                <div class="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
+                  <div class="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
+                    <span class="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span>ชำระเงินแล้ว (Cash)</span>
+                  </div>
+                  <div class="mt-1 text-base font-bold tabular-nums text-emerald-900">
+                    ฿{{ formatCurrency(paymentBreakdown.paid) }}
+                  </div>
+                  <div class="text-[10px] text-emerald-700">{{ paymentBreakdown.paidPercent }}% ของยอดขาย</div>
+                </div>
+
+                <div class="rounded-xl border border-purple-100 bg-purple-50/40 p-3">
+                  <div class="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
+                    <span class="h-2.5 w-2.5 rounded-full bg-purple-500 shrink-0"></span>
+                    <span>เครดิต 30 วัน (Receivables)</span>
+                  </div>
+                  <div class="mt-1 text-base font-bold tabular-nums text-purple-900">
+                    ฿{{ formatCurrency(paymentBreakdown.credit) }}
+                  </div>
+                  <div class="text-[10px] text-purple-700">{{ paymentBreakdown.creditPercent }}% รอเรียกเก็บ</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Operational Actions -->
+            <div class="border-t border-slate-100 pt-4">
+              <div class="mb-2 text-xs font-bold text-slate-700">ทางลัดการทำงานด่วน (Quick Actions)</div>
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <button
+                  @click="activeTab = 'workbench'; showNewChatBox = true; mobilePane = 'inbox'"
+                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                >
+                  <MessageSquareText class="h-4 w-4 text-blue-600" />
+                  <span>จำลองแชทใหม่</span>
+                </button>
+                <button
+                  @click="openCreateProductModal()"
+                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                >
+                  <Plus class="h-4 w-4 text-emerald-600" />
+                  <span>เพิ่มสินค้าใหม่</span>
+                </button>
+                <button
+                  @click="handleQuickRestock"
+                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                >
+                  <PackagePlus class="h-4 w-4 text-amber-600" />
+                  <span>รับสต็อกเข้าคลัง</span>
+                </button>
+                <button
+                  @click="exportOrdersToCsv(orders)"
+                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                >
+                  <Download class="h-4 w-4 text-purple-600" />
+                  <span>ส่งออก CSV</span>
+                </button>
               </div>
             </div>
           </div>
