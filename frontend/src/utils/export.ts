@@ -1,4 +1,4 @@
-import type { Order, ParseOrderResult, Product } from '../types/order'
+import type { Order, ParseOrderResult, Product, StockMovement } from '../types/order'
 
 function formatMoney(val: number): string {
   return new Intl.NumberFormat('th-TH', {
@@ -146,4 +146,35 @@ export function exportOrdersToCsv(orders: Order[]) {
     o.idempotency_key,
   ])
   downloadCsvFile(`orderpulse-orders-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
+}
+
+export function exportStockMovementsToCsv(
+  movements: StockMovement[],
+  getUnit?: (sku?: string, name?: string) => string
+) {
+  const headers = [
+    'วัน-เวลา',
+    'รหัส SKU',
+    'ชื่อสินค้า',
+    'ประเภทรายการ',
+    'จำนวนที่เปลี่ยน',
+    'หน่วยนับ',
+    'คงเหลือหลังปรับ',
+    'เลขอ้างอิง',
+    'รายการ/หมายเหตุ',
+    'ผู้ดำเนินการ',
+  ]
+  const rows = movements.map((m) => [
+    m.created_at,
+    m.sku || '-',
+    m.product_name,
+    m.doc_type || (m.change_qty < 0 ? 'ORDER_DEDUCTION' : 'GOODS_RECEIPT'),
+    m.change_qty,
+    getUnit ? getUnit(m.sku, m.product_name) : 'ชิ้น',
+    m.balance_after,
+    m.reference_id,
+    m.reason,
+    m.inspector || '-',
+  ])
+  downloadCsvFile(`orderpulse-stock-movements-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
 }

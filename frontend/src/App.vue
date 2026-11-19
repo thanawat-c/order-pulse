@@ -32,12 +32,14 @@ import {
   Flame,
   TrendingUp,
   Zap,
+  FileText,
 } from 'lucide-vue-next'
 import { api, getStoredUser, getStoredToken, setOnUnauthorized } from './services/api'
 import {
   buildLineDraftSummary,
   exportOrdersToCsv,
   exportProductsToCsv,
+  exportStockMovementsToCsv,
 } from './utils/export'
 import type {
   AuthUser,
@@ -47,6 +49,7 @@ import type {
   ParseOrderResult,
   ParsedOrderItem,
   Product,
+  StockMovement,
 } from './types/order'
 import InvoiceModal from './components/InvoiceModal.vue'
 import LoginView from './components/LoginView.vue'
@@ -192,19 +195,74 @@ const copiedDraftLine = ref(false)
 const pickerSearch = ref('')
 const mappingUnmatchedText = ref('')
 const movementSearchQuery = ref('')
+const movementTypeFilter = ref<'ALL' | 'OUT' | 'IN' | 'RESTORE'>('ALL')
 const selectedPaymentMethod = ref<'TRANSFER' | 'CREDIT_30D' | 'COD'>('TRANSFER')
+
+function getProductUnit(sku?: string, name?: string): string {
+  const prod = products.value.find((p) => (sku && p.sku === sku) || (name && p.name === name))
+  return prod?.unit || 'ชิ้น'
+}
+
+function getMovementBadge(mov: StockMovement) {
+  if (mov.change_qty < 0 || mov.doc_type === 'ORDER_DEDUCTION') {
+    return {
+      label: 'ตัดสต็อก (ขาย)',
+      class: 'bg-rose-50 text-rose-700 border-rose-200',
+    }
+  }
+  if (mov.doc_type === 'RESTOCK_REVERSAL' || mov.reason.includes('คืนสต็อก') || mov.reason.includes('ยกเลิก')) {
+    return {
+      label: 'คืนสต็อก',
+      class: 'bg-blue-50 text-blue-700 border-blue-200',
+    }
+  }
+  if (mov.doc_type === 'INITIAL_INVENTORY') {
+    return {
+      label: 'สต็อกตั้งต้น',
+      class: 'bg-slate-100 text-slate-700 border-slate-200',
+    }
+  }
+  return {
+    label: 'รับเข้าคลัง',
+    class: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  }
+}
+
+function openOrderFromReference(orderNumber: string) {
+  const ord = orders.value.find((o) => o.order_number === orderNumber)
+  if (ord) {
+    selectedInvoiceOrder.value = ord
+  } else {
+    activeTab.value = 'orders'
+    orderSearchQuery.value = orderNumber
+  }
+}
+
+function exportMovementsCsv() {
+  exportStockMovementsToCsv(filteredMovements.value, (sku, name) => getProductUnit(sku, name))
+}
 
 const filteredMovements = computed(() => {
   const list = stats.value?.recent_movements || []
   const q = movementSearchQuery.value.trim().toLowerCase()
-  if (!q) return list
-  return list.filter(
-    (m) =>
+  const filter = movementTypeFilter.value
+
+  return list.filter((m) => {
+    // Type Filter
+    if (filter === 'OUT' && m.change_qty >= 0) return false
+    if (filter === 'IN' && (m.change_qty <= 0 || m.doc_type === 'RESTOCK_REVERSAL' || m.reason.includes('คืนสต็อก'))) return false
+    if (filter === 'RESTORE' && !(m.doc_type === 'RESTOCK_REVERSAL' || m.reason.includes('คืนสต็อก') || m.reason.includes('ยกเลิก'))) return false
+
+    // Search Query
+    if (!q) return true
+    return (
       m.product_name.toLowerCase().includes(q) ||
-      m.sku.toLowerCase().includes(q) ||
+      (m.sku && m.sku.toLowerCase().includes(q)) ||
       (m.reason && m.reason.toLowerCase().includes(q)) ||
-      (m.reference_id && m.reference_id.toLowerCase().includes(q))
-  )
+      (m.reference_id && m.reference_id.toLowerCase().includes(q)) ||
+      (m.inspector && m.inspector.toLowerCase().includes(q))
+    )
+  })
 })
 
 function cleanUnmatchedKeyword(rawPhrase: string): string {
@@ -1919,7 +1977,7 @@ onUnmounted(() => {
               ]"
             >
               <ArrowRightLeft class="h-4 w-4" />
-              <span>ประวัติ<span class="hidden sm:inline">ความเคลื่อนไหว</span>สต็อก</span>
+              <span>ประวัติ<span class="hidden sm:inline"></span>สต็อก</span>
             </button>
           </div>
         </div>
@@ -2141,25 +2199,57 @@ onUnmounted(() => {
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-base font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก ({{ filteredMovements.length }})</h2>
-              <p class="text-xs text-slate-500">รายการตัดสต็อกจากการยืนยันบิล, รับสต็อกเข้าคลัง, และคืนสต็อกเมื่อยกเลิกบิล</p>
+              <p class="text-xs text-slate-500">บันทึกประวัติการตัดสต็อกจากการขาย, รับสต็อกเข้าคลัง, และคืนสต็อกจากการยกเลิกบิล (Audit Log)</p>
             </div>
 
-            <div class="relative sm:w-64">
-              <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                v-model="movementSearchQuery"
-                type="text"
-                placeholder="ค้นหาชื่อสินค้า หรือเลขอ้างอิง..."
-                class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-              />
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative flex-1 sm:w-60">
+                <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  v-model="movementSearchQuery"
+                  type="text"
+                  placeholder="ค้นหาชื่อสินค้า รหัส SKU หรือเลขอ้างอิง..."
+                  class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+              <button
+                v-if="filteredMovements.length > 0"
+                @click="exportMovementsCsv"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+              >
+                <Download class="h-3.5 w-3.5 text-slate-500" />
+                <span>ส่งออก CSV</span>
+              </button>
             </div>
+          </div>
+
+          <!-- Movement Type Filter Pills -->
+          <div class="mb-4 flex flex-wrap gap-1.5">
+            <button
+              v-for="f in [
+                { key: 'ALL', label: 'ทั้งหมด' },
+                { key: 'OUT', label: 'ตัดสต็อกขาย (OUT)' },
+                { key: 'IN', label: 'รับเข้าคลัง (IN)' },
+                { key: 'RESTORE', label: 'คืนสต็อก (RESTORE)' },
+              ]"
+              :key="f.key"
+              @click="movementTypeFilter = f.key as any"
+              :class="[
+                'rounded-lg px-3 py-1.5 text-xs font-medium transition',
+                movementTypeFilter === f.key
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70',
+              ]"
+            >
+              {{ f.label }}
+            </button>
           </div>
 
           <div
             v-if="filteredMovements.length === 0"
             class="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-400"
           >
-            ไม่พบรายการเคลื่อนไหวสต็อก
+            ไม่พบรายการเคลื่อนไหวสต็อกตามเงื่อนไขที่เลือก
           </div>
           <div v-else>
             <!-- Mobile Movements Cards (< 768px) -->
@@ -2167,32 +2257,56 @@ onUnmounted(() => {
               <div
                 v-for="mov in filteredMovements"
                 :key="'m-mov-' + mov.id"
-                class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2 shadow-2xs"
+                class="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 shadow-2xs"
               >
-                <!-- Product Name + Change Qty -->
-                <div class="flex items-start justify-between gap-2">
-                  <div class="font-medium text-sm text-slate-900 leading-snug">{{ mov.product_name }}</div>
+                <!-- Top Row: SKU + Type Badge + Change Qty -->
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <span v-if="mov.sku" class="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 border border-slate-200">
+                      {{ mov.sku }}
+                    </span>
+                    <span
+                      :class="['rounded-full border px-2 py-0.5 text-[10px] font-semibold', getMovementBadge(mov).class]"
+                    >
+                      {{ getMovementBadge(mov).label }}
+                    </span>
+                  </div>
                   <span
                     :class="[
-                      'text-xs font-bold tabular-nums shrink-0 px-2 py-0.5 rounded-full',
-                      mov.change_qty < 0 ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600',
+                      'text-sm font-bold tabular-nums shrink-0 px-2.5 py-0.5 rounded-full',
+                      mov.change_qty < 0 ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700',
                     ]"
                   >
-                    {{ mov.change_qty > 0 ? `+${mov.change_qty}` : mov.change_qty }}
+                    {{ mov.change_qty > 0 ? `+${mov.change_qty}` : mov.change_qty }} {{ getProductUnit(mov.sku, mov.product_name) }}
                   </span>
                 </div>
 
-                <!-- Reason / Note -->
-                <div class="text-xs text-slate-600">{{ mov.reason || '-' }}</div>
+                <!-- Product Name -->
+                <div class="font-semibold text-sm text-slate-900 leading-snug">{{ mov.product_name }}</div>
+
+                <!-- Reason & Inspector -->
+                <div class="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>{{ mov.reason || '-' }}</span>
+                  <span v-if="mov.inspector" class="text-slate-400">• ตรวจรับโดย: {{ mov.inspector }}</span>
+                  <span v-if="mov.batch_no" class="text-slate-400">• Lot: {{ mov.batch_no }}</span>
+                </div>
 
                 <!-- Footer: Date + Ref + Balance After -->
-                <div class="border-t border-slate-100 pt-2 flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
-                  <div class="flex items-center gap-1.5">
+                <div class="border-t border-slate-100 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-1.5 text-slate-500">
                     <span>{{ formatDate(mov.created_at) }}</span>
-                    <span v-if="mov.reference_id">• {{ mov.reference_id }}</span>
+                    <button
+                      v-if="mov.reference_id && mov.reference_id.startsWith('ORD-')"
+                      @click="openOrderFromReference(mov.reference_id)"
+                      class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                    >
+                      <FileText class="h-3 w-3" />
+                      <span>{{ mov.reference_id }}</span>
+                    </button>
+                    <span v-else-if="mov.reference_id" class="font-mono text-slate-600">• {{ mov.reference_id }}</span>
                   </div>
                   <div class="font-medium text-slate-700">
-                    คงเหลือหลังปรับ: <span class="font-bold text-slate-900">{{ mov.balance_after }}</span>
+                    คงเหลือหลังปรับ: <span class="font-bold text-slate-900">{{ mov.balance_after }} {{ getProductUnit(mov.sku, mov.product_name) }}</span>
                   </div>
                 </div>
               </div>
@@ -2200,11 +2314,12 @@ onUnmounted(() => {
 
             <!-- Desktop Movements Table (>= 768px) -->
             <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
-              <table class="w-full min-w-[650px] text-left text-sm">
+              <table class="w-full min-w-[780px] text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
                     <th class="px-4 py-3">วัน-เวลา</th>
-                    <th class="px-4 py-3">สินค้า</th>
+                    <th class="px-4 py-3">สินค้า & รหัส SKU</th>
+                    <th class="px-4 py-3">ประเภทรายการ</th>
                     <th class="px-4 py-3">รายการ / หมายเหตุ</th>
                     <th class="px-4 py-3 text-right">จำนวนที่เปลี่ยน</th>
                     <th class="px-4 py-3 text-right">คงเหลือหลังปรับ</th>
@@ -2214,21 +2329,52 @@ onUnmounted(() => {
                 <tbody class="divide-y divide-slate-100">
                   <tr v-for="mov in filteredMovements" :key="mov.id" class="hover:bg-slate-50/70">
                     <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{{ formatDate(mov.created_at) }}</td>
-                    <td class="px-4 py-3 font-medium text-slate-900">{{ mov.product_name }}</td>
-                    <td class="px-4 py-3 text-xs text-slate-600">{{ mov.reason || '-' }}</td>
+                    <td class="px-4 py-3">
+                      <div class="flex items-center gap-2">
+                        <span v-if="mov.sku" class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 border border-slate-200 shrink-0">
+                          {{ mov.sku }}
+                        </span>
+                        <span class="font-semibold text-slate-900">{{ mov.product_name }}</span>
+                      </div>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                      <span
+                        :class="['rounded-full border px-2.5 py-0.5 text-xs font-semibold', getMovementBadge(mov).class]"
+                      >
+                        {{ getMovementBadge(mov).label }}
+                      </span>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-600">
+                      <div>{{ mov.reason || '-' }}</div>
+                      <div v-if="mov.inspector" class="text-[11px] text-slate-400 mt-0.5">ผู้ตรวจรับ: {{ mov.inspector }}</div>
+                      <div v-if="mov.batch_no" class="text-[11px] text-slate-400">Lot: {{ mov.batch_no }}</div>
+                    </td>
                     <td
                       :class="[
-                        'whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums',
+                        'whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums',
                         mov.change_qty < 0 ? 'text-rose-600' : 'text-emerald-600',
                       ]"
                     >
                       {{ mov.change_qty > 0 ? `+${mov.change_qty}` : mov.change_qty }}
+                      <span class="font-normal text-xs text-slate-500">{{ getProductUnit(mov.sku, mov.product_name) }}</span>
                     </td>
-                    <td class="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-800">
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
                       {{ mov.balance_after }}
+                      <span class="font-normal text-xs text-slate-500">{{ getProductUnit(mov.sku, mov.product_name) }}</span>
                     </td>
-                    <td class="px-4 py-3 text-xs font-medium text-slate-600">
-                      {{ mov.reference_id }}
+                    <td class="whitespace-nowrap px-4 py-3 text-xs">
+                      <button
+                        v-if="mov.reference_id && mov.reference_id.startsWith('ORD-')"
+                        @click="openOrderFromReference(mov.reference_id)"
+                        class="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-700 hover:bg-blue-100 transition"
+                        title="คลิกเพื่อดูเอกสารใบสั่งซื้อ"
+                      >
+                        <FileText class="h-3 w-3" />
+                        <span>{{ mov.reference_id }}</span>
+                      </button>
+                      <span v-else class="font-mono text-slate-600 font-medium">
+                        {{ mov.reference_id || '-' }}
+                      </span>
                     </td>
                   </tr>
                 </tbody>

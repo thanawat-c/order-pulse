@@ -90,6 +90,12 @@ func ConnectDatabase() (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
 
+	// Sanitize legacy English stock movement reasons to clean Thai business terms
+	_ = db.Model(&models.StockMovement{}).Where("reason = ? OR reason = ?", "Order Confirmed", "order confirmed").Updates(map[string]interface{}{
+		"doc_type": "ORDER_DEDUCTION",
+		"reason":   "ตัดสต็อกจากการยืนยันคำสั่งซื้อ",
+	}).Error
+
 	if err := SeedInitialData(db, false); err != nil {
 		return nil, fmt.Errorf("failed to seed initial data: %w", err)
 	}
