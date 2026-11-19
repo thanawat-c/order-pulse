@@ -4,6 +4,7 @@ import {
   PackageCheck,
   AlertTriangle,
   CheckCircle2,
+  XCircle,
   ArrowRightLeft,
   Plus,
   Minus,
@@ -395,6 +396,24 @@ const activeProcessedOrder = computed(() => {
   const ordNum = activeInboxMessage.value?.order_number
   if (!ordNum) return null
   return orders.value.find((o) => o.order_number === ordNum) || null
+})
+
+const displayCustomerName = computed(() => {
+  const raw = draftOrder.value?.customer_name || ''
+  if (!raw || raw.includes('ลูกค้าสั่งซื้อผ่านแชท')) {
+    return activeInboxMessage.value?.sender_name || 'ลูกค้า'
+  }
+  return raw
+})
+
+const hasRealCompany = computed(() => {
+  const comp = draftOrder.value?.customer_company?.trim()
+  return !!comp && comp !== 'ไม่ระบุชื่อบริษัท' && comp !== '-'
+})
+
+const hasRealPhone = computed(() => {
+  const ph = draftOrder.value?.customer_phone?.trim()
+  return !!ph && ph !== '-'
 })
 
 const pendingInboxCount = computed(
@@ -1306,14 +1325,10 @@ onUnmounted(() => {
               </span>
               <span
                 v-if="pendingInboxCount > 0"
-                class="rounded-full bg-blue-100 px-1.5 py-0.2 text-[10px] font-bold text-blue-800"
+                class="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800"
               >
                 {{ pendingInboxCount }} รอเปิดบิล
               </span>
-            </div>
-            <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
-              <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-              <span>LINE OA Live</span>
             </div>
           </div>
 
@@ -1349,7 +1364,7 @@ onUnmounted(() => {
                     v-else-if="msg.status === 'CANCELLED'"
                     class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500"
                   >
-                    ลูกค้าไม่รับ
+                    ปิดแชทแล้ว
                   </span>
                   <span
                     v-else
@@ -1359,8 +1374,6 @@ onUnmounted(() => {
                 </div>
                 <p class="mt-0.5 truncate text-xs text-slate-500">{{ msg.raw_text }}</p>
                 <div class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-                  <span>{{ msg.channel }}</span>
-                  <span>•</span>
                   <span>{{ formatDate(msg.created_at) }}</span>
                 </div>
               </div>
@@ -1381,19 +1394,25 @@ onUnmounted(() => {
               <span class="truncate text-sm font-semibold text-slate-900">
                 {{ activeInboxMessage?.sender_name || 'ข้อความแชทสั่งซื้อ' }}
               </span>
-              <span
-                class="shrink-0 rounded bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"
-              >
-                {{ sourceChannel }}
-              </span>
             </div>
-            <button
-              @click="isEditingRawChat = !isEditingRawChat"
-              class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            <span
+              v-if="activeInboxMessage?.status === 'PROCESSED'"
+              class="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700"
             >
-              <Pencil class="h-3 w-3" />
-              {{ isEditingRawChat ? 'เสร็จสิ้น' : 'แก้ไขข้อความ' }}
-            </button>
+              ออกบิลแล้ว
+            </span>
+            <span
+              v-else-if="activeInboxMessage?.status === 'CANCELLED'"
+              class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500"
+            >
+              ปิดแชทแล้ว
+            </span>
+            <span
+              v-else
+              class="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"
+            >
+              รอดำเนินการ
+            </span>
           </div>
 
           <!-- Chat Bubble Area -->
@@ -1405,28 +1424,27 @@ onUnmounted(() => {
                 {{ getInitial(activeInboxMessage?.sender_name || 'ลูกค้า') }}
               </div>
               <div class="min-w-0 flex-1 rounded-xl rounded-tl-xs border border-slate-200 bg-white p-3.5 shadow-2xs">
-                <div v-if="isEditingRawChat" class="space-y-2.5">
-                  <textarea
-                    v-model="rawChatInput"
-                    rows="7"
-                    class="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm leading-relaxed text-slate-800 focus:border-blue-600 focus:outline-none"
-                  ></textarea>
-                  <button
-                    @click="saveEditedRawChat"
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                  >
-                    อัปเดตรายการในใบสั่งซื้อ
-                  </button>
-                </div>
-                <p v-else class="whitespace-pre-line text-sm leading-relaxed text-slate-800">{{ rawChatInput }}</p>
+                <p class="whitespace-pre-line text-sm leading-relaxed text-slate-800">{{ rawChatInput }}</p>
               </div>
             </div>
 
             <!-- Status Pill in Chat -->
-            <div v-if="draftOrder" class="flex justify-center">
-              <div class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
+            <div v-if="activeInboxMessage?.status === 'PROCESSED'" class="flex justify-center">
+              <div class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-800">
                 <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
-                ดึงรายการสินค้า {{ draftOrder.items.length }} รายการเข้าใบสั่งซื้อทางขวาแล้ว
+                ออกใบสั่งซื้อสำเร็จ: {{ activeInboxMessage.order_number }}
+              </div>
+            </div>
+            <div v-else-if="activeInboxMessage?.status === 'CANCELLED'" class="flex justify-center">
+              <div class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-500">
+                <XCircle class="h-3.5 w-3.5 text-slate-400" />
+                รายการแชทนี้ถูกปิด / ไม่ออกบิล
+              </div>
+            </div>
+            <div v-else-if="draftOrder" class="flex justify-center">
+              <div class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-2xs">
+                <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
+                ตรวจพบรายการสินค้า {{ draftOrder.items.length }} รายการ
               </div>
             </div>
 
@@ -1441,16 +1459,16 @@ onUnmounted(() => {
               <input
                 v-model="followUpText"
                 type="text"
-                placeholder="พิมพ์รายการที่ลูกค้าสั่งเพิ่มในแชทนี้..."
+                placeholder="พิมพ์ข้อความตอบกลับลูกค้า หรือบันทึกช่วยจำ..."
                 class="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none"
               />
               <button
                 type="submit"
                 :disabled="isParsing || !followUpText.trim()"
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
               >
                 <Send class="h-3.5 w-3.5" />
-                เพิ่ม
+                ส่ง
               </button>
             </div>
           </form>
@@ -1475,16 +1493,30 @@ onUnmounted(() => {
               </span>
             </div>
 
-            <div v-if="draftOrder">
+            <div>
               <span
-                v-if="draftOrder.has_stock_warnings"
+                v-if="activeInboxMessage?.status === 'CANCELLED'"
+                class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600"
+              >
+                <XCircle class="h-3.5 w-3.5 text-slate-400" />
+                ยกเลิกแล้ว
+              </span>
+              <span
+                v-else-if="activeInboxMessage?.status === 'PROCESSED'"
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700"
+              >
+                <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
+                ออกบิลแล้ว
+              </span>
+              <span
+                v-else-if="draftOrder?.has_stock_warnings"
                 class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800"
               >
                 <AlertTriangle class="h-3.5 w-3.5 text-amber-600" />
                 สต็อกไม่พอ
               </span>
               <span
-                v-else
+                v-else-if="draftOrder"
                 class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700"
               >
                 <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
@@ -1500,11 +1532,11 @@ onUnmounted(() => {
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span class="text-sm font-semibold text-slate-900">{{ draftOrder.customer_name }}</span>
-                      <span v-if="draftOrder.customer_company" class="text-sm text-slate-600">
+                      <span class="text-sm font-semibold text-slate-900">{{ displayCustomerName }}</span>
+                      <span v-if="hasRealCompany" class="text-sm text-slate-600">
                         • {{ draftOrder.customer_company }}
                       </span>
-                      <span v-if="draftOrder.customer_phone" class="text-xs tabular-nums text-slate-500">
+                      <span v-if="hasRealPhone" class="text-xs tabular-nums text-slate-500">
                         ({{ draftOrder.customer_phone }})
                       </span>
                     </div>
@@ -1516,6 +1548,7 @@ onUnmounted(() => {
                     </div>
                   </div>
                   <button
+                    v-if="activeInboxMessage?.status === 'PENDING'"
                     @click="isEditingCustomer = !isEditingCustomer"
                     class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
                   >
@@ -1576,6 +1609,7 @@ onUnmounted(() => {
                     รายการสินค้า ({{ draftOrder.items.length }})
                   </span>
                   <button
+                    v-if="activeInboxMessage?.status === 'PENDING'"
                     @click="mappingUnmatchedText = ''; showAddItemPicker = !showAddItemPicker"
                     class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
@@ -1584,9 +1618,9 @@ onUnmounted(() => {
                   </button>
                 </div>
 
-                <!-- Custom Searchable Product Picker Card -->
+                <!-- Custom Searchable Product Picker Card (Only in PENDING) -->
                 <div
-                  v-if="showAddItemPicker"
+                  v-if="activeInboxMessage?.status === 'PENDING' && showAddItemPicker"
                   class="mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
                 >
                   <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-3 py-2">
@@ -1615,7 +1649,7 @@ onUnmounted(() => {
                       <div class="min-w-0 flex-1">
                         <div class="truncate text-sm font-medium text-slate-900">{{ p.name }}</div>
                         <div class="mt-0.5 flex items-center gap-2 text-xs">
-                          <span class="text-slate-400">{{ p.sku }}</span>
+                          <span class="text-slate-400 font-mono">{{ p.sku }}</span>
                           <span>•</span>
                           <span :class="p.stock > 0 ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'">
                             {{ p.stock > 0 ? `คงเหลือ ${p.stock} ${p.unit}` : 'สินค้าหมด' }}
@@ -1634,9 +1668,9 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <!-- Unmatched Items Banner (Compact) -->
+                <!-- Unmatched Items Banner (Only in PENDING) -->
                 <div
-                  v-if="draftOrder.unmatched_items && draftOrder.unmatched_items.length > 0"
+                  v-if="activeInboxMessage?.status === 'PENDING' && draftOrder.unmatched_items && draftOrder.unmatched_items.length > 0"
                   class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs"
                 >
                   <span class="font-medium text-amber-900">
@@ -1680,10 +1714,15 @@ onUnmounted(() => {
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0 flex-1">
-                        <div class="text-sm font-medium text-slate-900 leading-snug">
-                          {{ item.matched_product.name }}
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-600">
+                            {{ item.matched_product.sku }}
+                          </span>
+                          <span class="text-sm font-medium text-slate-900 leading-snug">
+                            {{ item.matched_product.name }}
+                          </span>
                         </div>
-                        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                        <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
                           <span class="tabular-nums">฿{{ formatCurrency(item.matched_product.unit_price) }} / {{ item.matched_product.unit }}</span>
                           <span>•</span>
                           <span
@@ -1700,36 +1739,39 @@ onUnmounted(() => {
                             }}
                           </span>
 
-                          <!-- Compact inline resolution action (only when stock is insufficient) -->
-                          <button
-                            v-if="item.stock_status !== 'IN_STOCK' && item.available_stock > 0"
-                            @click="adjustQtyToAvailable(item)"
-                            class="font-semibold text-blue-600 hover:underline"
-                          >
-                            ปรับเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
-                          </button>
-                          <button
-                            v-if="item.stock_status !== 'IN_STOCK' && item.substitute_product"
-                            @click="swapWithSubstitute(item)"
-                            :title="item.substitute_product.name"
-                            class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
-                          >
-                            <ArrowRightLeft class="h-3 w-3" />
-                            ใช้รุ่นทดแทน
-                          </button>
-                          <button
-                            v-if="item.stock_status !== 'IN_STOCK'"
-                            @click="removeDraftItem(idx)"
-                            class="font-semibold text-rose-600 hover:underline"
-                          >
-                            ตัดรายการออก
-                          </button>
+                          <!-- Inline resolution action (only in PENDING state) -->
+                          <template v-if="activeInboxMessage?.status === 'PENDING'">
+                            <button
+                              v-if="item.stock_status !== 'IN_STOCK' && item.available_stock > 0"
+                              @click="adjustQtyToAvailable(item)"
+                              class="font-semibold text-blue-600 hover:underline"
+                            >
+                              ปรับเป็น {{ item.available_stock }} {{ item.matched_product.unit }}
+                            </button>
+                            <button
+                              v-if="item.stock_status !== 'IN_STOCK' && item.substitute_product"
+                              @click="swapWithSubstitute(item)"
+                              :title="item.substitute_product.name"
+                              class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                            >
+                              <ArrowRightLeft class="h-3 w-3" />
+                              ใช้รุ่นทดแทน
+                            </button>
+                            <button
+                              v-if="item.stock_status !== 'IN_STOCK'"
+                              @click="removeDraftItem(idx)"
+                              class="font-semibold text-rose-600 hover:underline"
+                            >
+                              ตัดรายการออก
+                            </button>
+                          </template>
                         </div>
                       </div>
 
-                      <!-- Stepper + Line Total + Delete -->
+                      <!-- Stepper / Readonly Qty + Line Total -->
                       <div class="flex shrink-0 items-center gap-2">
-                        <div class="flex items-center rounded-lg border border-slate-200 bg-white">
+                        <!-- PENDING: Interactive Stepper -->
+                        <div v-if="activeInboxMessage?.status === 'PENDING'" class="flex items-center rounded-lg border border-slate-200 bg-white">
                           <button
                             @click="stepItemQty(item, -1)"
                             class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
@@ -1747,11 +1789,18 @@ onUnmounted(() => {
                           </button>
                         </div>
 
+                        <!-- PROCESSED / CANCELLED: Read-only Quantity Pill -->
+                        <div v-else class="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700">
+                          x {{ item.requested_qty }} {{ item.matched_product.unit }}
+                        </div>
+
                         <div class="w-20 text-right text-sm font-semibold tabular-nums text-slate-900">
                           ฿{{ formatCurrency(item.line_total) }}
                         </div>
 
+                        <!-- Trash button only in PENDING -->
                         <button
+                          v-if="activeInboxMessage?.status === 'PENDING'"
                           @click="removeDraftItem(idx)"
                           class="text-slate-300 hover:text-rose-600"
                           title="ลบรายการ"
@@ -1872,77 +1921,96 @@ onUnmounted(() => {
                 {{ confirmError }}
               </div>
 
+              <!-- Action Buttons with Equal Heights (h-10), Unified Typography & Grid Symmetry -->
               <div class="mt-4 space-y-2">
-                <!-- Primary Action Button (Full Width) -->
-                <button
-                  v-if="activeInboxMessage?.status === 'PROCESSED'"
-                  @click="openProcessedChatOrder"
-                  class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-                >
-                  <Receipt class="h-4 w-4" />
-                  ดูใบกำกับภาษี ({{ activeInboxMessage.order_number }})
-                </button>
+                <!-- Case 1: PROCESSED (Confirmed Order) -->
+                <template v-if="activeInboxMessage?.status === 'PROCESSED'">
+                  <button
+                    @click="openProcessedChatOrder"
+                    class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    <Receipt class="h-4 w-4" />
+                    ดูใบกำกับภาษี ({{ activeInboxMessage.order_number }})
+                  </button>
 
-                <button
-                  v-else-if="activeInboxMessage?.status === 'CANCELLED'"
-                  @click="handleReopenInboxChat"
-                  class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
-                >
-                  <RotateCcw class="h-4 w-4" />
-                  เปิดแชทกลับมาออกบิลใหม่
-                </button>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button
+                      @click="handleCopyDraftForLine"
+                      class="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <Copy class="h-4 w-4 text-slate-500" />
+                      {{ copiedDraftLine ? 'คัดลอกสำเร็จ' : 'คัดลอกสรุปบิล' }}
+                    </button>
 
-                <button
-                  v-else
-                  @click="handleConfirmOrder"
-                  :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
-                  class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                >
-                  <CheckCircle2 class="h-4 w-4" />
-                  {{
-                    draftOrder.has_stock_warnings
-                      ? 'กรุณาปรับสต็อกก่อนยืนยัน'
-                      : isConfirming
-                        ? 'กำลังบันทึก...'
-                        : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
-                  }}
-                </button>
+                    <button
+                      v-if="activeProcessedOrder && activeProcessedOrder.status !== 'CANCELLED'"
+                      @click="handleCancelOrder(activeProcessedOrder.id)"
+                      :disabled="!canCancelOrders"
+                      :title="!canCancelOrders ? 'ไม่มีสิทธิ์ยกเลิกบิล' : 'ยกเลิกบิลและคืนสต็อกสินค้า'"
+                      class="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/60 px-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      <X class="h-4 w-4" />
+                      ยกเลิกบิล & คืนสต็อก
+                    </button>
+                  </div>
+                </template>
 
-                <!-- Secondary Actions Row (Balanced Responsive Grid) -->
-                <div
-                  :class="[
-                    'grid gap-2',
-                    activeInboxMessage?.status === 'PENDING' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1',
-                  ]"
-                >
+                <!-- Case 2: CANCELLED (Closed / Cancelled Chat) -->
+                <template v-else-if="activeInboxMessage?.status === 'CANCELLED'">
+                  <button
+                    @click="handleReopenInboxChat"
+                    class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    <RotateCcw class="h-4 w-4" />
+                    เปิดแชทกลับมาออกบิลใหม่
+                  </button>
+
                   <button
                     @click="handleCopyDraftForLine"
-                    :disabled="draftOrder.items.length === 0"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    class="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
-                    <Send v-if="activeInboxMessage?.line_user_id" class="h-3.5 w-3.5 text-emerald-600" />
-                    <Copy v-else class="h-3.5 w-3.5 text-slate-500" />
+                    <Copy class="h-4 w-4 text-slate-500" />
+                    {{ copiedDraftLine ? 'คัดลอกสำเร็จ' : 'คัดลอกสรุปรายการ' }}
+                  </button>
+                </template>
+
+                <!-- Case 3: PENDING (Draft Order) -->
+                <template v-else>
+                  <button
+                    @click="handleConfirmOrder"
+                    :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
+                    class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                  >
+                    <CheckCircle2 class="h-4 w-4" />
                     {{
-                      copiedDraftLine
-                        ? activeInboxMessage?.line_user_id
-                          ? 'ส่งเข้า LINE แล้ว'
-                          : 'คัดลอกแล้ว'
-                        : activeInboxMessage?.line_user_id
-                          ? 'ส่งสรุปเข้า LINE ลูกค้า'
-                          : 'คัดลอกสรุปส่ง LINE'
+                      draftOrder.has_stock_warnings
+                        ? 'กรุณาปรับสต็อกก่อนยืนยัน'
+                        : isConfirming
+                          ? 'กำลังบันทึก...'
+                          : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
                     }}
                   </button>
 
-                  <button
-                    v-if="activeInboxMessage?.status === 'PENDING'"
-                    @click="handleCancelInboxChat"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                    title="ลูกค้าไม่รับสินค้า / ปิดแชทนี้โดยไม่ออกบิล"
-                  >
-                    <X class="h-3.5 w-3.5" />
-                    ลูกค้าไม่รับ / ปิดแชท
-                  </button>
-                </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button
+                      @click="handleCopyDraftForLine"
+                      :disabled="draftOrder.items.length === 0"
+                      class="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      <Copy class="h-4 w-4 text-slate-500" />
+                      {{ copiedDraftLine ? 'คัดลอกสำเร็จ' : 'คัดลอกสรุปส่ง LINE' }}
+                    </button>
+
+                    <button
+                      @click="handleCancelInboxChat"
+                      class="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                      title="ลูกค้าไม่รับสินค้า / ปิดแชทนี้โดยไม่ออกบิล"
+                    >
+                      <X class="h-4 w-4" />
+                      ลูกค้าไม่รับ / ปิดแชท
+                    </button>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
