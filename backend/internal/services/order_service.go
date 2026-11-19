@@ -1167,7 +1167,7 @@ func (s *OrderService) PushDraftSummaryToCustomerLine(inboxID uint) error {
 		return errors.New("ไม่พบข้อความแชท")
 	}
 	if strings.TrimSpace(msg.LineUserID) == "" {
-		return errors.New("แชทนี้เป็นแชทจำลอง (ไม่มี LINE User ID ของลูกค้าจริง)")
+		return errors.New("ลูกค้ารายนี้ยังไม่ได้เชื่อมต่อ LINE User ID จึงไม่สามารถส่งข้อความตรงได้")
 	}
 	draft, err := s.ParseChatOrder(msg.RawText)
 	if err != nil {

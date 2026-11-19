@@ -129,12 +129,6 @@ const loadingInit = ref(false)
 
 const isEditingCustomer = ref(false)
 const showAddItemPicker = ref(false)
-const showNewChatBox = ref(false)
-
-const newChatSender = ref('')
-const newChatChannel = ref('LINE OA')
-const newChatText = ref('')
-const isSendingWebhook = ref(false)
 
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
@@ -605,27 +599,6 @@ async function saveEditedRawChat() {
   await handleParseChat()
 }
 
-async function handleSendNewChat() {
-  if (!newChatText.value.trim()) return
-  isSendingWebhook.value = true
-  try {
-    const newMsg = await api.sendWebhookMessage({
-      sender_name: newChatSender.value.trim() || undefined,
-      channel: newChatChannel.value,
-      text: newChatText.value,
-    })
-    newChatText.value = ''
-    newChatSender.value = ''
-    showNewChatBox.value = false
-    await loadAllData()
-    selectInboxMessage(newMsg)
-  } catch (err: any) {
-    parseError.value = err.message || 'ไม่สามารถส่งข้อความได้'
-  } finally {
-    isSendingWebhook.value = false
-  }
-}
-
 async function handleParseChat() {
   if (!rawChatInput.value.trim()) return
   isParsing.value = true
@@ -860,30 +833,6 @@ async function handleConfirmOrder() {
     confirmError.value = err.message || 'ไม่สามารถยืนยันคำสั่งซื้อได้'
   } finally {
     isConfirming.value = false
-  }
-}
-
-function handleResetDemo() {
-  confirmDialog.value = {
-    open: true,
-    title: 'ยืนยันการรีเซ็ตข้อมูลเริ่มต้น',
-    message: 'ข้อมูลคำสั่งซื้อ คิวแชท และสต็อกสินค้าจะถูกรีเซ็ตกลับเป็นค่าเริ่มต้นทั้งหมด ต้องการดำเนินการต่อหรือไม่?',
-    confirmLabel: 'ยืนยันรีเซ็ตข้อมูล',
-    onConfirm: async () => {
-      confirmDialog.value.open = false
-      loadingInit.value = true
-      try {
-        activeInboxId.value = undefined
-        await api.resetDemoData()
-        await loadAllData()
-        await handleParseChat()
-        successBanner.value = 'รีเซ็ตข้อมูลกลับเป็นค่าเริ่มต้นแล้ว'
-      } catch (err: any) {
-        errorBanner.value = err.message || 'ไม่สามารถรีเซ็ตข้อมูลได้'
-      } finally {
-        loadingInit.value = false
-      }
-    },
   }
 }
 
@@ -1293,46 +1242,21 @@ onUnmounted(() => {
           ]"
         >
           <div class="flex h-12 items-center justify-between border-b border-slate-100 px-4">
-            <span class="text-xs font-semibold text-slate-600">
-              แชทลูกค้า ({{ inboxMessages.length }})
-            </span>
-            <button
-              @click="showNewChatBox = !showNewChatBox"
-              class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Plus class="h-3.5 w-3.5" />
-              จำลองแชทเข้า
-            </button>
-          </div>
-
-          <!-- New Incoming Webhook Simulator Drawer -->
-          <div v-if="showNewChatBox" class="space-y-2.5 border-b border-slate-200 bg-slate-50 p-3.5">
-            <div class="flex items-center justify-between text-xs font-semibold text-slate-700">
-              <span>จำลองลูกค้าทักแชทใหม่</span>
-              <button @click="showNewChatBox = false" class="text-slate-400 hover:text-slate-600">
-                <X class="h-4 w-4" />
-              </button>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold text-slate-700">
+                คิวแชทลูกค้า ({{ inboxMessages.length }})
+              </span>
+              <span
+                v-if="pendingInboxCount > 0"
+                class="rounded-full bg-blue-100 px-1.5 py-0.2 text-[10px] font-bold text-blue-800"
+              >
+                {{ pendingInboxCount }} รอเปิดบิล
+              </span>
             </div>
-            <input
-              v-model="newChatSender"
-              type="text"
-              placeholder="ชื่อลูกค้า (เช่น คุณวิชัย บจก. ไทยเทค)"
-              class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-            />
-            <textarea
-              v-model="newChatText"
-              rows="3"
-              placeholder="พิมพ์ข้อความสั่งซื้อ เช่น สายแลน cat6 10 เมตร 5 เส้น..."
-              class="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-            ></textarea>
-            <button
-              @click="handleSendNewChat"
-              :disabled="isSendingWebhook || !newChatText.trim()"
-              class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              <Send class="h-3.5 w-3.5" />
-              ส่งเข้าคิวแชท
-            </button>
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+              <span>LINE OA Live</span>
+            </div>
           </div>
 
           <!-- Clean Inbox List -->
@@ -2961,11 +2885,11 @@ onUnmounted(() => {
               <div class="mb-2 text-xs font-bold text-slate-700">ทางลัดการทำงานด่วน (Quick Actions)</div>
               <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button
-                  @click="activeTab = 'workbench'; showNewChatBox = true; mobilePane = 'inbox'"
+                  @click="activeTab = 'workbench'; mobilePane = 'inbox'"
                   class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
                 >
                   <MessageSquareText class="h-4 w-4 text-blue-600" />
-                  <span>จำลองแชทใหม่</span>
+                  <span>เปิดคิวแชท</span>
                 </button>
                 <button
                   @click="openCreateProductModal()"
