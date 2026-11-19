@@ -678,10 +678,10 @@ func (s *OrderService) MarkCustomerOrderSlipUploaded(senderName, lineUserID, sli
 		qPend = qPend.Where("LOWER(sender_name) = LOWER(?)", senderName)
 	}
 	if err := qPend.Order("created_at DESC, id DESC").First(&pendingMsg).Error; err == nil {
-		return "💸 ได้รับแจ้งการชำระเงิน/สลิปแล้วครับ เจ้าหน้าที่กำลังยืนยันใบสั่งซื้อและตรวจสอบยอดเงินให้สักครู่ครับ 🙏", nil
+		return "ได้รับแจ้งการชำระเงิน/สลิปแล้วครับ เจ้าหน้าที่กำลังยืนยันใบสั่งซื้อและตรวจสอบยอดเงินให้สักครู่ครับ ขอบคุณครับ", nil
 	}
 
-	return "💸 ได้รับข้อมูลการแจ้งชำระเงินเรียบร้อยแล้วครับ เจ้าหน้าที่กำลังตรวจสอบให้สักครู่ครับ", nil
+	return "ได้รับข้อมูลการแจ้งชำระเงินเรียบร้อยแล้วครับ เจ้าหน้าที่กำลังตรวจสอบให้สักครู่ครับ", nil
 }
 
 // CancelOrder atomically transitions a CONFIRMED order to CANCELLED, restores stock for all line items
@@ -891,7 +891,7 @@ func (s *OrderService) CancelInboxMessage(id uint) (*models.ChatMessage, error) 
 	}
 	if msg.LineUserID != "" {
 		go func(uid string) {
-			_ = SendLinePushCancelledOrder(uid, "❌ แจ้งยกเลิกรายการสั่งซื้อร่าง\n━━━━━━━━━━━━━━\nเจ้าหน้าที่ได้ทำการยกเลิกรายการสั่งซื้อร่างนี้เรียบร้อยแล้วครับ\nหากคุณลูกค้าต้องการเปลี่ยนรายการ หรือสั่งซื้อสินค้าใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ 🙏")
+			_ = SendLinePushCancelledOrder(uid, "[แจ้งเตือน] ยกเลิกรายการสั่งซื้อร่าง\n━━━━━━━━━━━━━━\nเจ้าหน้าที่ได้ทำการยกเลิกรายการสั่งซื้อร่างนี้เรียบร้อยแล้วครับ\nหากคุณลูกค้าต้องการเปลี่ยนรายการ หรือสั่งซื้อสินค้าใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ ขอบคุณครับ")
 		}(msg.LineUserID)
 	}
 	return &msg, nil
@@ -930,7 +930,7 @@ func (s *OrderService) CancelCustomerLatestOrderOrChat(senderName, lineUserID st
 	if err := qPending.Order("created_at DESC, id DESC").First(&pendingMsg).Error; err == nil {
 		pendingMsg.Status = "CANCELLED"
 		_ = s.db.Save(&pendingMsg).Error
-		return "✅ ยกเลิกรายการคำสั่งซื้อที่รอดำเนินการให้เรียบร้อยแล้วครับ\nหากต้องการสั่งสินค้าใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ 🙏", nil
+		return "ยกเลิกรายการคำสั่งซื้อที่รอดำเนินการให้เรียบร้อยแล้วครับ\nหากต้องการสั่งสินค้าใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ ขอบคุณครับ", nil
 	}
 
 	// 2. Otherwise check if their latest PROCESSED chat has a CONFIRMED order and cancel + restore stock
@@ -948,7 +948,7 @@ func (s *OrderService) CancelCustomerLatestOrderOrChat(senderName, lineUserID st
 			if err == nil {
 				processedMsg.Status = "CANCELLED"
 				_ = s.db.Save(&processedMsg).Error
-				return fmt.Sprintf("✅ ยกเลิกใบสั่งซื้อ %s และคืนสต็อกสินค้าเรียบร้อยแล้วครับ\nหากต้องการสั่งซื้อใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ 🙏", cancelledOrd.OrderNumber), nil
+				return fmt.Sprintf("ยกเลิกใบสั่งซื้อ %s และคืนสต็อกสินค้าเรียบร้อยแล้วครับ\nหากต้องการสั่งซื้อใหม่ สามารถพิมพ์แจ้งในแชทนี้ได้ตลอดเวลาครับ ขอบคุณครับ", cancelledOrd.OrderNumber), nil
 			}
 		}
 	}
@@ -989,11 +989,11 @@ func (s *OrderService) ConfirmCustomerPendingChatFromLine(senderName, lineUserID
 
 	draft, err := s.ParseChatOrder(pendingMsg.RawText)
 	if err != nil || len(draft.Items) == 0 {
-		return "🙏 รับทราบครับ เจ้าหน้าที่กำลังตรวจสอบรายการสินค้าและสรุปยอดชำระเงินให้สักครู่ครับ", false, nil
+		return "รับทราบครับ เจ้าหน้าที่กำลังตรวจสอบรายการสินค้าและสรุปยอดชำระเงินให้สักครู่ครับ", false, nil
 	}
 
 	if draft.HasStockWarnings || len(draft.UnmatchedItems) > 0 {
-		return "⏳ รับทราบการยืนยันครับ เนื่องจากมีบางรายการที่ต้องให้เจ้าหน้าที่ตรวจสอบสต็อก/เทียบสินค้าเพิ่มเติม เจ้าหน้าที่กำลังดำเนินการและส่งยอดชำระเงินให้สักครู่ครับ", false, nil
+		return "รับทราบการยืนยันครับ เนื่องจากมีบางรายการที่ต้องให้เจ้าหน้าที่ตรวจสอบสต็อก/เทียบสินค้าเพิ่มเติม เจ้าหน้าที่กำลังดำเนินการและส่งยอดชำระเงินให้สักครู่ครับ", false, nil
 	}
 
 	itemsInput := make([]ConfirmOrderItemInput, 0, len(draft.Items))
@@ -1029,7 +1029,7 @@ func (s *OrderService) ConfirmCustomerPendingChatFromLine(senderName, lineUserID
 		Items:             itemsInput,
 	})
 	if err != nil {
-		return "⏳ เจ้าหน้าที่กำลังตรวจสอบสต็อกและออกบิลชำระเงินให้สักครู่ครับ", false, nil
+		return "เจ้าหน้าที่กำลังตรวจสอบสต็อกและออกบิลชำระเงินให้สักครู่ครับ", false, nil
 	}
 
 	return FormatLineConfirmedOrderPush(confirmedOrd), true, nil
@@ -1128,21 +1128,21 @@ func (s *OrderService) GetCustomerOrderStatusSummary(senderName, lineUserID stri
 	if err := qProc.Order("created_at DESC, id DESC").First(&procMsg).Error; err == nil {
 		var ord models.Order
 		if err := s.db.Preload("Items").Where("order_number = ?", procMsg.OrderNumber).First(&ord).Error; err == nil {
-			payLabel := "⏳ รอชำระเงิน"
+			payLabel := "รอชำระเงิน"
 			switch ord.PaymentStatus {
 			case "PAID":
-				payLabel = "✅ ชำระเงินเรียบร้อยแล้ว (อยู่ระหว่างจัดส่ง)"
+				payLabel = "ชำระเงินเรียบร้อยแล้ว (อยู่ระหว่างจัดส่ง)"
 			case "SLIP_UPLOADED":
-				payLabel = "🔍 แจ้งโอนแล้ว (รอเจ้าหน้าที่ตรวจสอบสลิป)"
+				payLabel = "แจ้งโอนแล้ว (รอเจ้าหน้าที่ตรวจสอบสลิป)"
 			case "CREDIT":
-				payLabel = "💳 เครดิตวางบิล 30 วัน (อยู่ระหว่างจัดส่ง)"
+				payLabel = "เครดิตวางบิล 30 วัน (อยู่ระหว่างจัดส่ง)"
 			}
 			orderStatusLabel := "ยืนยันคำสั่งซื้อแล้ว"
 			if ord.Status == "CANCELLED" {
-				orderStatusLabel = "❌ ยกเลิกแล้ว"
+				orderStatusLabel = "ยกเลิกแล้ว"
 				payLabel = "-"
 			}
-			return fmt.Sprintf("📦 สถานะคำสั่งซื้อล่าสุดของคุณ\nเลขที่บิล: %s\nสถานะบิล: %s\nการชำระเงิน: %s\nจำนวนรายการ: %d รายการ\nยอดสุทธิ: ฿%s",
+			return fmt.Sprintf("[สถานะคำสั่งซื้อล่าสุด]\nเลขที่บิล: %s\nสถานะบิล: %s\nการชำระเงิน: %s\nจำนวนรายการ: %d รายการ\nยอดสุทธิ: ฿%s",
 				ord.OrderNumber, orderStatusLabel, payLabel, len(ord.Items), formatMoney(ord.GrandTotal)), nil
 		}
 	}
@@ -1156,7 +1156,7 @@ func (s *OrderService) GetCustomerOrderStatusSummary(senderName, lineUserID stri
 		qPend = qPend.Where("LOWER(sender_name) = LOWER(?)", senderName)
 	}
 	if err := qPend.Order("created_at DESC, id DESC").First(&pendMsg).Error; err == nil {
-		return "⏳ คำสั่งซื้อของคุณอยู่ระหว่างรอยืนยันรายการครับ (สามารถกดปุ่ม '✅ ยืนยันตามนี้' เพื่อออกบิลได้ทันทีครับ)", nil
+		return "คำสั่งซื้อของคุณอยู่ระหว่างรอยืนยันรายการครับ (สามารถกดปุ่ม \"ยืนยันคำสั่งซื้อ\" เพื่อออกบิลได้ทันทีครับ)", nil
 	}
 
 	return "ยังไม่มีรายการคำสั่งซื้อที่กำลังดำเนินการในขณะนี้ครับ สามารถพิมพ์ชื่อสินค้าและจำนวนเพื่อสั่งซื้อได้เลยครับ", nil

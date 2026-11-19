@@ -9,7 +9,7 @@ function formatMoney(val: number): string {
 
 export function buildLineDraftSummary(draft: ParseOrderResult): string {
   const lines: string[] = [
-    `📋 สรุปรายการสั่งซื้อ (OrderPulse AI)`,
+    `[สรุปรายการสั่งซื้อ - OrderPulse]`,
     `ลูกค้า: ${draft.customer_name}${draft.customer_company ? ` (${draft.customer_company})` : ''}`,
     `────────────────────`,
   ]
@@ -17,8 +17,8 @@ export function buildLineDraftSummary(draft: ParseOrderResult): string {
   draft.items.forEach((item, idx) => {
     const statusText =
       item.stock_status === 'IN_STOCK'
-        ? '✅ พร้อมส่ง'
-        : `⚠️ สต็อกมี ${item.available_stock} ${item.matched_product.unit}`
+        ? 'พร้อมส่ง'
+        : `สต็อกมี ${item.available_stock} ${item.matched_product.unit}`
     lines.push(
       `${idx + 1}. ${item.matched_product.name} (${item.matched_product.sku})`,
       `   จำนวน: ${item.requested_qty} ${item.matched_product.unit} × ฿${formatMoney(item.matched_product.unit_price)} = ฿${formatMoney(item.line_total)} [${statusText}]`
@@ -29,11 +29,11 @@ export function buildLineDraftSummary(draft: ParseOrderResult): string {
     `────────────────────`,
     `ยอดรวมก่อนภาษี: ฿${formatMoney(draft.sub_total)}`,
     `ภาษีมูลค่าเพิ่ม (VAT 7%): ฿${formatMoney(draft.vat_amount)}`,
-    `💰 ยอดชำระสุทธิ: ฿${formatMoney(draft.grand_total)} บาท`,
+    `ยอดชำระสุทธิ: ฿${formatMoney(draft.grand_total)} บาท`,
     `────────────────────`,
-    `📍 จัดส่งที่: ${draft.shipping_address || 'ตามที่อยู่ในระบบ'}`,
-    draft.needs_tax_invoice ? `🧾 ออกใบกำกับภาษี: ${draft.tax_id || 'แจ้งเลขผู้เสียภาษีเพิ่มเติม'}` : '',
-    `🙏 รบกวนตรวจสอบรายการและพิมพ์ "ยืนยัน" เพื่อล็อกสต็อกจัดส่งได้เลยครับ`
+    `สถานที่จัดส่ง: ${draft.shipping_address || 'ตามที่อยู่ในระบบ'}`,
+    draft.needs_tax_invoice ? `ใบกำกับภาษี: ${draft.tax_id || 'แจ้งเลขผู้เสียภาษีเพิ่มเติม'}` : '',
+    `กรุณาตรวจสอบความถูกต้องของรายการและพิมพ์ "ยืนยัน" เพื่อทำการล็อกสต็อกสินค้าครับ`
   )
 
   return lines.filter(Boolean).join('\n')
@@ -42,8 +42,8 @@ export function buildLineDraftSummary(draft: ParseOrderResult): string {
 export function buildLineOrderSummary(order: Order): string {
   const lines: string[] = [
     order.status === 'CANCELLED'
-      ? `❌ ยกเลิกใบสั่งซื้อและคืนสต็อกแล้ว`
-      : `✅ ยืนยันคำสั่งซื้อและล็อกสต็อกเรียบร้อยแล้ว`,
+      ? `[แจ้งเตือน] ยกเลิกใบสั่งซื้อและคืนสต็อกแล้ว`
+      : `[ใบยืนยันคำสั่งซื้อ] บันทึกและล็อกสต็อกเรียบร้อยแล้ว`,
     `เลขที่เอกสาร: ${order.order_number}`,
     `ลูกค้า: ${order.customer_name}${order.customer_company ? ` (${order.customer_company})` : ''}`,
     `────────────────────`,
@@ -60,8 +60,8 @@ export function buildLineOrderSummary(order: Order): string {
     `────────────────────`,
     `รวมมูลค่าสินค้า: ฿${formatMoney(order.sub_total)}`,
     `VAT 7%: ฿${formatMoney(order.vat_amount)}`,
-    `💰 ยอดสุทธิ: ฿${formatMoney(order.grand_total)} บาท`,
-    `📍 จัดส่งที่: ${order.shipping_address}`
+    `ยอดสุทธิ: ฿${formatMoney(order.grand_total)} บาท`,
+    `สถานที่จัดส่ง: ${order.shipping_address}`
   )
 
   return lines.join('\n')

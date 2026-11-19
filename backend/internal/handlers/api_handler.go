@@ -558,7 +558,7 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 				if trimmedIn == "ต้องการสั่งสินค้าเพิ่มครับ" || trimmedIn == "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ" {
 					if ev.ReplyToken != "" {
 						go func(replyTok string) {
-							_ = services.SendLineReplyMessage(replyTok, "📝 พิมพ์ชื่อสินค้าและจำนวนที่ต้องการส่งมาในแชทนี้ได้เลยครับ (เช่น สายแลน 2 เส้น, กระดาษ A4 3 กล่อง)", false)
+							_ = services.SendLineReplyMessage(replyTok, "พิมพ์ชื่อสินค้าและจำนวนที่ต้องการส่งมาในแชทนี้ได้เลยครับ (เช่น สายแลน 2 เส้น, กระดาษ A4 3 กล่อง)", false)
 						}(ev.ReplyToken)
 					}
 					continue
@@ -567,7 +567,7 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					_, _ = h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", trimmedIn)
 					if ev.ReplyToken != "" {
 						go func(replyTok string) {
-							_ = services.SendLineReplyMessage(replyTok, "🧾 บันทึกการขอใบกำกับภาษีเรียบร้อยครับ รบกวนพิมพ์ชื่อบริษัท ที่อยู่ และเลขประจำตัวผู้เสียภาษี 13 หลักแจ้งไว้ได้เลยครับ", true)
+							_ = services.SendLineReplyMessage(replyTok, "บันทึกการขอใบกำกับภาษีเรียบร้อยครับ รบกวนพิมพ์ชื่อบริษัท ที่อยู่ และเลขประจำตัวผู้เสียภาษี 13 หลักแจ้งไว้ได้เลยครับ", true)
 						}(ev.ReplyToken)
 					}
 					continue
@@ -576,7 +576,7 @@ func (h *APIHandler) HandleLineWebhook(c *gin.Context) {
 					_, _ = h.orderService.ReceiveWebhookMessageWithUser(sender, ev.Source.UserID, "LINE OA", trimmedIn)
 					if ev.ReplyToken != "" {
 						go func(replyTok string) {
-							_ = services.SendLineReplyMessage(replyTok, "💬 ได้รับเรื่องเรียบร้อยแล้วครับ\nเจ้าหน้าที่แอดมินได้รับข้อความของคุณแล้ว กำลังตรวจสอบและจะเข้ามาดูแลตอบแชทคุณลูกค้าโดยเร็วที่สุดครับ หากมีข้อมูลสินค้าที่ต้องการสอบถาม สามารถพิมพ์ทิ้งไว้ในแชทนี้ได้เลยครับ 🙏", false)
+							_ = services.SendLineReplyMessage(replyTok, "ได้รับเรื่องเรียบร้อยแล้วครับ\nเจ้าหน้าที่แอดมินได้รับข้อความของคุณแล้ว กำลังตรวจสอบและจะเข้ามาดูแลตอบแชทคุณลูกค้าโดยเร็วที่สุดครับ หากมีข้อมูลสินค้าที่ต้องการสอบถาม สามารถพิมพ์ทิ้งไว้ในแชทนี้ได้ตลอดเวลาครับ ขอบคุณครับ", false)
 						}(ev.ReplyToken)
 					}
 					continue

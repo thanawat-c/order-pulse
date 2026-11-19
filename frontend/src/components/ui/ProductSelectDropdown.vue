@@ -175,7 +175,7 @@ onUnmounted(() => {
           ]"
         >
           <div class="flex items-center gap-2">
-            <span class="text-slate-400">✕</span>
+            <X class="h-3.5 w-3.5 text-slate-400" />
             <span>-- ไม่ระบุสินค้าทดแทน --</span>
           </div>
           <Check v-if="!modelValue" class="h-3.5 w-3.5 text-slate-900" />

@@ -47,7 +47,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🔄 ใช้สินค้ารุ่นทดแทน",
+					"label": "ใช้สินค้ารุ่นทดแทน",
 					"text":  "รับสินค้ารุ่นทดแทนครับ",
 				},
 			})
@@ -57,7 +57,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "📦 เอาเท่าที่มีในสต็อก",
+					"label": "ปรับตามจำนวนในสต็อก",
 					"text":  "รับจำนวนเท่าที่มีในสต็อกครับ",
 				},
 			})
@@ -66,7 +66,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 			"type": "action",
 			"action": map[string]string{
 				"type":  "message",
-				"label": "✂️ ตัดตัวที่ของหมดออก",
+				"label": "ตัดรายการที่หมดออก",
 				"text":  "ตัดรายการที่ของหมดออกครับ",
 			},
 		})
@@ -75,7 +75,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 			"type": "action",
 			"action": map[string]string{
 				"type":  "message",
-				"label": "✅ ยืนยันตามนี้",
+				"label": "ยืนยันคำสั่งซื้อ",
 				"text":  "ยืนยันรายการตามนี้ครับ",
 			},
 		})
@@ -86,7 +86,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 			"type": "action",
 			"action": map[string]string{
 				"type":  "message",
-				"label": "➕ สั่งสินค้าเพิ่ม",
+				"label": "สั่งสินค้าเพิ่ม",
 				"text":  "ต้องการสั่งสินค้าเพิ่มครับ",
 			},
 		},
@@ -94,7 +94,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 			"type": "action",
 			"action": map[string]string{
 				"type":  "message",
-				"label": "🧾 ขอใบกำกับภาษี",
+				"label": "ขอใบกำกับภาษี",
 				"text":  "ขอใบกำกับภาษีด้วยครับ",
 			},
 		},
@@ -102,7 +102,7 @@ func BuildDraftQuickReply(draft *ParseOrderResult) map[string]any {
 			"type": "action",
 			"action": map[string]string{
 				"type":  "message",
-				"label": "❌ ขอยกเลิกออเดอร์",
+				"label": "ยกเลิกคำสั่งซื้อ",
 				"text":  "ขอยกเลิกคำสั่งซื้อ",
 			},
 		},
@@ -118,7 +118,7 @@ func generalGreetingQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "📝 วิธีสั่งซื้อสินค้า",
+					"label": "วิธีสั่งซื้อสินค้า",
 					"text":  "ต้องการสั่งสินค้าเพิ่มครับ",
 				},
 			},
@@ -126,7 +126,7 @@ func generalGreetingQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🔍 เช็คสถานะบิล",
+					"label": "ตรวจสอบสถานะคำสั่งซื้อ",
 					"text":  "เช็คสถานะคำสั่งซื้อครับ",
 				},
 			},
@@ -134,7 +134,7 @@ func generalGreetingQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "💬 สอบถามเจ้าหน้าที่",
+					"label": "ติดต่อเจ้าหน้าที่",
 					"text":  "ต้องการสอบถามเจ้าหน้าที่ครับ",
 				},
 			},
@@ -149,7 +149,7 @@ func cancelledOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "📦 สั่งซื้อสินค้าใหม่",
+					"label": "สั่งซื้อสินค้าใหม่",
 					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
 				},
 			},
@@ -157,7 +157,7 @@ func cancelledOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "💬 สอบถามเจ้าหน้าที่",
+					"label": "ติดต่อเจ้าหน้าที่",
 					"text":  "ต้องการสอบถามเจ้าหน้าที่ครับ",
 				},
 			},
@@ -165,7 +165,7 @@ func cancelledOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🔍 เช็คสถานะบิล",
+					"label": "ตรวจสอบสถานะคำสั่งซื้อ",
 					"text":  "เช็คสถานะคำสั่งซื้อครับ",
 				},
 			},
@@ -180,7 +180,7 @@ func confirmedOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "💸 แจ้งชำระเงิน/สลิป",
+					"label": "แจ้งชำระเงิน/สลิป",
 					"text":  "แจ้งชำระเงินโอนแล้วครับ",
 				},
 			},
@@ -188,7 +188,7 @@ func confirmedOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🔍 เช็คสถานะบิล",
+					"label": "ตรวจสอบสถานะคำสั่งซื้อ",
 					"text":  "เช็คสถานะคำสั่งซื้อครับ",
 				},
 			},
@@ -196,7 +196,7 @@ func confirmedOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🧾 ขอใบกำกับภาษี",
+					"label": "ขอใบกำกับภาษี",
 					"text":  "ขอใบกำกับภาษีด้วยครับ",
 				},
 			},
@@ -204,7 +204,7 @@ func confirmedOrderQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "❌ ขอยกเลิกบิลนี้",
+					"label": "ยกเลิกคำสั่งซื้อ",
 					"text":  "ขอยกเลิกคำสั่งซื้อ",
 				},
 			},
@@ -219,7 +219,7 @@ func postPaymentQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "🔍 เช็คสถานะบิล",
+					"label": "ตรวจสอบสถานะคำสั่งซื้อ",
 					"text":  "เช็คสถานะคำสั่งซื้อครับ",
 				},
 			},
@@ -227,7 +227,7 @@ func postPaymentQuickReply() map[string]any {
 				"type": "action",
 				"action": map[string]string{
 					"type":  "message",
-					"label": "📦 สั่งซื้อรอบใหม่",
+					"label": "สั่งซื้อรอบใหม่",
 					"text":  "ต้องการสั่งซื้อสินค้ารอบใหม่ครับ",
 				},
 			},
@@ -499,14 +499,14 @@ func formatMoney(val float64) string {
 }
 
 // FormatLineDraftReply builds an automatic acknowledgement reply when a customer sends an order in LINE,
-// including real-time stock warnings and substitute suggestions!
+// including real-time stock warnings and substitute suggestions.
 func FormatLineDraftReply(draft *ParseOrderResult) string {
 	if draft == nil || (len(draft.Items) == 0 && len(draft.UnmatchedItems) == 0) {
-		return "สวัสดีครับ ยินดีให้บริการครับ 🙏\nสามารถพิมพ์ชื่อสินค้าและจำนวนที่ต้องการสั่งซื้อส่งมาในแชทนี้ได้เลยครับ\n(เช่น: สายแลน Cat6 10 เมตร 2 เส้น, กระดาษ A4 3 กล่อง)"
+		return "สวัสดีครับ ยินดีให้บริการครับ\nสามารถพิมพ์ชื่อสินค้าและจำนวนที่ต้องการสั่งซื้อส่งมาในแชทนี้ได้เลยครับ\n(เช่น: สายแลน Cat6 10 เมตร 2 เส้น, กระดาษ A4 3 กล่อง)"
 	}
 
 	var sb strings.Builder
-	sb.WriteString("📋 สรุปรายการสั่งซื้อเบื้องต้น\n")
+	sb.WriteString("[สรุปรายการสั่งซื้อ]\n")
 	sb.WriteString("━━━━━━━━━━━━━━\n")
 
 	for idx, it := range draft.Items {
@@ -518,23 +518,23 @@ func FormatLineDraftReply(draft *ParseOrderResult) string {
 			formatMoney(it.LineTotal),
 		))
 		if it.StockStatus == "OUT_OF_STOCK" {
-			sb.WriteString("   ⚠️ สินค้าหมดชั่วคราว\n")
+			sb.WriteString("   [สินค้าหมดชั่วคราว]\n")
 			if it.SubstituteProduct != nil {
-				sb.WriteString(fmt.Sprintf("   💡 มีรุ่นทดแทนพร้อมส่ง: %s (฿%s/%s)\n",
+				sb.WriteString(fmt.Sprintf("   มีรุ่นทดแทนพร้อมส่ง: %s (฿%s/%s)\n",
 					it.SubstituteProduct.Name,
 					formatMoney(it.SubstituteProduct.UnitPrice),
 					it.SubstituteProduct.Unit,
 				))
 			}
 		} else if it.StockStatus == "INSUFFICIENT_STOCK" {
-			sb.WriteString(fmt.Sprintf("   ⚠️ สต็อกมีเพียง %d %s (ต้องการ %d %s)\n",
+			sb.WriteString(fmt.Sprintf("   [สต็อกมีเพียง %d %s] (ต้องการ %d %s)\n",
 				it.AvailableStock,
 				it.MatchedProduct.Unit,
 				it.RequestedQty,
 				it.MatchedProduct.Unit,
 			))
 			if it.SubstituteProduct != nil {
-				sb.WriteString(fmt.Sprintf("   💡 รุ่นทดแทน: %s (คงเหลือ %d %s)\n",
+				sb.WriteString(fmt.Sprintf("   รุ่นทดแทน: %s (คงเหลือ %d %s)\n",
 					it.SubstituteProduct.Name,
 					it.SubstituteProduct.Stock,
 					it.SubstituteProduct.Unit,
@@ -544,7 +544,7 @@ func FormatLineDraftReply(draft *ParseOrderResult) string {
 	}
 
 	if len(draft.UnmatchedItems) > 0 {
-		sb.WriteString("\n🔍 รายการที่รอเจ้าหน้าที่เทียบชื่อสินค้า:\n")
+		sb.WriteString("\nรายการที่รอเจ้าหน้าที่ตรวจสอบเทียบชื่อสินค้า:\n")
 		for _, u := range draft.UnmatchedItems {
 			sb.WriteString(fmt.Sprintf("• %s\n", u))
 		}
@@ -556,11 +556,11 @@ func FormatLineDraftReply(draft *ParseOrderResult) string {
 	}
 
 	if draft.HasStockWarnings {
-		sb.WriteString("👉 เลือกปุ่มด้านล่างเพื่อใช้รุ่นทดแทน, ปรับจำนวนตามสต็อก, หรือตัดรายการที่หมดออกได้เลยครับ")
+		sb.WriteString("สามารถกดปุ่มด้านล่างเพื่อเลือกใช้รุ่นทดแทน ปรับจำนวนตามสต็อก หรือตัดรายการที่หมดออกได้ครับ")
 	} else if len(draft.UnmatchedItems) > 0 {
-		sb.WriteString("⏳ รอเจ้าหน้าที่ตรวจสอบรายการเพิ่มเติมสักครู่ครับ")
+		sb.WriteString("เจ้าหน้าที่กำลังตรวจสอบรายการเพิ่มเติมสักครู่ครับ")
 	} else {
-		sb.WriteString("👉 กดปุ่ม '✅ ยืนยันตามนี้' ด้านล่างเพื่อออกบิลและตัดสต็อกได้ทันทีครับ")
+		sb.WriteString("สามารถกดปุ่ม \"ยืนยันคำสั่งซื้อ\" ด้านล่างเพื่อออกบิลและล็อกสต็อกได้ทันทีครับ")
 	}
 	return sb.String()
 }
@@ -571,7 +571,7 @@ func FormatLineConfirmedOrderPush(order *models.Order) string {
 		return ""
 	}
 	var sb strings.Builder
-	sb.WriteString("✅ ยืนยันคำสั่งซื้อเรียบร้อยแล้ว\n")
+	sb.WriteString("[ใบยืนยันคำสั่งซื้อ] ล็อกสต็อกสินค้าเรียบร้อยแล้ว\n")
 	sb.WriteString(fmt.Sprintf("เลขที่บิล: %s\n", order.OrderNumber))
 	sb.WriteString(fmt.Sprintf("ลูกค้า: %s\n", order.CustomerName))
 	sb.WriteString("━━━━━━━━━━━━━━\n")
@@ -591,11 +591,11 @@ func FormatLineConfirmedOrderPush(order *models.Order) string {
 	sb.WriteString(fmt.Sprintf("ยอดสุทธิ: ฿%s\n", formatMoney(order.GrandTotal)))
 	sb.WriteString("━━━━━━━━━━━━━━\n")
 	if order.PaymentStatus == "CREDIT" || order.PaymentMethod == "CREDIT_30D" {
-		sb.WriteString("💳 เงื่อนไขชำระเงิน: เครดิตวางบิล 30 วัน\n")
+		sb.WriteString("เงื่อนไขชำระเงิน: เครดิตวางบิล 30 วัน\n")
 	} else if order.PaymentMethod == "COD" {
-		sb.WriteString("🚚 เงื่อนไขชำระเงิน: ชำระเงินปลายทาง (COD)\n")
+		sb.WriteString("เงื่อนไขชำระเงิน: ชำระเงินปลายทาง (COD)\n")
 	} else {
-		sb.WriteString("🏦 ช่องทางโอนชำระเงิน:\nธ.กสิกรไทย 012-3-45678-9\nบจก. ออเดอร์พัลส์ (เมื่อโอนแล้วส่งรูปสลิปในแชทนี้ได้เลยครับ)\n")
+		sb.WriteString("ช่องทางโอนชำระเงิน:\nธ.กสิกรไทย 012-3-45678-9\nบจก. ออเดอร์พัลส์ (เมื่อโอนแล้วสามารถส่งรูปสลิปในแชทนี้ได้เลยครับ)\n")
 	}
 	return sb.String()
 }
@@ -605,7 +605,7 @@ func FormatLinePaymentConfirmedPush(order *models.Order) string {
 	if order == nil {
 		return ""
 	}
-	return fmt.Sprintf("💚 ได้รับยอดชำระเงินเรียบร้อยแล้วครับ\n━━━━━━━━━━━━━━\nเลขที่บิล: %s\nยอดรับชำระ: ฿%s\nสถานะ: ชำระเงินครบถ้วน (กำลังจัดเตรียมส่งสินค้า) 🚚\nทางร้านจะรีบจัดส่งให้คุณลูกค้าโดยเร็วที่สุดครับ ขอบพระคุณมากครับ 🙏", order.OrderNumber, formatMoney(order.GrandTotal))
+	return fmt.Sprintf("[ใบเสร็จรับเงิน] ได้รับยอดชำระเงินเรียบร้อยแล้วครับ\n━━━━━━━━━━━━━━\nเลขที่บิล: %s\nยอดรับชำระ: ฿%s\nสถานะ: ชำระเงินครบถ้วน (อยู่ระหว่างจัดเตรียมสินค้าเพื่อจัดส่ง)\nทางร้านจะรีบจัดส่งให้คุณลูกค้าโดยเร็วที่สุดครับ ขอบคุณครับ", order.OrderNumber, formatMoney(order.GrandTotal))
 }
 
 // FormatLineCancelledOrderPush builds a notification sent to LINE when an order is cancelled.
@@ -614,7 +614,7 @@ func FormatLineCancelledOrderPush(order *models.Order, reason string) string {
 		return ""
 	}
 	var sb strings.Builder
-	sb.WriteString("❌ แจ้งยกเลิกคำสั่งซื้อ\n")
+	sb.WriteString("[แจ้งเตือน] ยกเลิกคำสั่งซื้อ\n")
 	sb.WriteString("━━━━━━━━━━━━━━\n")
 	sb.WriteString(fmt.Sprintf("เลขที่บิล: %s\n", order.OrderNumber))
 	if strings.TrimSpace(order.CustomerCompany) != "" {
@@ -629,7 +629,7 @@ func FormatLineCancelledOrderPush(order *models.Order, reason string) string {
 	sb.WriteString(fmt.Sprintf("เหตุผล: %s\n", cleanReason))
 	sb.WriteString("━━━━━━━━━━━━━━\n")
 	sb.WriteString("ทางร้านได้ทำการยกเลิกบิลและคืนสต็อกสินค้าเรียบร้อยแล้วครับ\n")
-	sb.WriteString("หากคุณลูกค้าต้องการเปลี่ยนรายการ หรือสั่งซื้อสินค้าใหม่ สามารถพิมพ์แจ้งเจ้าหน้าที่ในแชทนี้ได้ตลอดเวลาครับ 🙏")
+	sb.WriteString("หากคุณลูกค้าต้องการเปลี่ยนรายการ หรือสั่งซื้อสินค้าใหม่ สามารถพิมพ์แจ้งเจ้าหน้าที่ในแชทนี้ได้ตลอดเวลาครับ ขอบคุณครับ")
 	return sb.String()
 }
 
