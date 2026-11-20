@@ -83,6 +83,22 @@ type StockMovement struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+// AuditLog records immutable forensic activity trails of all back-office operations performed by staff.
+type AuditLog struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	UserID     uint      `gorm:"index;not null" json:"user_id"`
+	UserName   string    `gorm:"size:150;not null" json:"user_name"`
+	UserEmail  string    `gorm:"size:120;not null" json:"user_email"`
+	UserRole   string    `gorm:"size:30;not null" json:"user_role"`
+	Action     string    `gorm:"size:60;index;not null" json:"action"`
+	ActionName string    `gorm:"size:100;not null" json:"action_name"`
+	EntityType string    `gorm:"size:40;index;not null" json:"entity_type"` // ORDER, INVENTORY, PRODUCT, USER, PERMISSION, AUTH, CHAT
+	EntityID   string    `gorm:"size:80;index" json:"entity_id"`
+	Details    string    `gorm:"type:text" json:"details"`
+	IPAddress  string    `gorm:"size:50" json:"ip_address"`
+	CreatedAt  time.Time `gorm:"index" json:"created_at"`
+}
+
 // RolePermission defines granular access control for each system role, configurable by SUPERADMIN.
 type RolePermission struct {
 	Role               string    `gorm:"primaryKey;size:30" json:"role"`

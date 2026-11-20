@@ -1,4 +1,4 @@
-import type { Order, ParseOrderResult, Product, StockMovement } from '../types/order'
+import type { AuditLog, Order, ParseOrderResult, Product, StockMovement } from '../types/order'
 
 function formatMoney(val: number): string {
   return new Intl.NumberFormat('th-TH', {
@@ -177,4 +177,30 @@ export function exportStockMovementsToCsv(
     m.inspector || '-',
   ])
   downloadCsvFile(`orderpulse-stock-movements-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
+}
+
+export function exportAuditLogsToCsv(logs: AuditLog[]) {
+  const headers = [
+    'วัน-เวลา',
+    'ผู้ดำเนินการ',
+    'อีเมลผู้ใช้',
+    'บทบาท/สิทธิ์',
+    'กิจกรรม',
+    'หมวดหมู่',
+    'รหัส/เลขอ้างอิง',
+    'รายละเอียดการทำงาน',
+    'IP Address',
+  ]
+  const rows = logs.map((l) => [
+    l.created_at,
+    l.user_name,
+    l.user_email,
+    l.user_role,
+    l.action_name,
+    l.entity_type,
+    l.entity_id || '-',
+    l.details,
+    l.ip_address || '-',
+  ])
+  downloadCsvFile(`orderpulse-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
 }

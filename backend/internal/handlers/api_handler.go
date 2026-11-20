@@ -31,6 +31,48 @@ func (h *APIHandler) OrderService() *services.OrderService {
 	return h.orderService
 }
 
+func (h *APIHandler) recordAudit(c *gin.Context, action, actionName, entityType, entityID, details string) {
+	var uid uint
+	if v, ok := c.Get("user_id"); ok {
+		if id, isUint := v.(uint); isUint {
+			uid = id
+		}
+	}
+	userEmail, _ := c.Get("user_email")
+	userRole, _ := c.Get("user_role")
+	userFullName, _ := c.Get("user_full_name")
+
+	nameStr, _ := userFullName.(string)
+	if nameStr == "" {
+		nameStr, _ = userEmail.(string)
+	}
+	if nameStr == "" {
+		nameStr = "System"
+	}
+	emailStr, _ := userEmail.(string)
+	roleStr, _ := userRole.(string)
+	if roleStr == "" {
+		roleStr = "STAFF"
+	}
+
+	_ = h.orderService.LogAudit(models.AuditLog{
+		UserID:     uid,
+		UserName:   nameStr,
+		UserEmail:  emailStr,
+		UserRole:   roleStr,
+		Action:     action,
+		ActionName: actionName,
+		EntityType: entityType,
+		EntityID:   entityID,
+		Details:    details,
+		IPAddress:  c.ClientIP(),
+	})
+}
+
+func formatMoney(val float64) string {
+	return services.FormatMoney(val)
+}
+
 func (h *APIHandler) HealthCheck(c *gin.Context) {
 	driver, err := h.orderService.DBHealth()
 	dbStatus := "connected"
@@ -79,6 +121,7 @@ func (h *APIHandler) CreateProduct(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "CREATE_PRODUCT", "เพิ่มสินค้าใหม่", "PRODUCT", prod.SKU, "สร้างสินค้าใหม่ SKU: "+prod.SKU+" ("+prod.Name+") ราคา: ฿"+formatMoney(prod.UnitPrice))
 	c.JSON(http.StatusCreated, gin.H{"product": prod})
 }
 
@@ -102,6 +145,7 @@ func (h *APIHandler) UpdateProduct(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "UPDATE_PRODUCT", "แก้ไขข้อมูลสินค้า", "PRODUCT", prod.SKU, "แก้ไขข้อมูลสินค้า SKU: "+prod.SKU+" ("+prod.Name+") ราคา: ฿"+formatMoney(prod.UnitPrice))
 	c.JSON(http.StatusOK, gin.H{"product": prod})
 }
 
@@ -156,6 +200,7 @@ func (h *APIHandler) AdjustProductStock(c *gin.Context) {
 		return
 	}
 
+	h.recordAudit(c, "RESTOCK_INVENTORY", "รับสต็อกสินค้าเข้าคลัง", "INVENTORY", product.SKU, "รับเข้าคลัง SKU: "+product.SKU+" ("+product.Name+") จำนวน +"+strconv.Itoa(qty)+" "+product.Unit+" (สต็อกคงเหลือ: "+strconv.Itoa(product.Stock)+") โดย "+req.Inspector)
 	c.JSON(http.StatusOK, gin.H{"product": product})
 }
 
@@ -212,6 +257,8 @@ func (h *APIHandler) ConfirmOrder(c *gin.Context) {
 	status := http.StatusCreated
 	if idempotentHit {
 		status = http.StatusOK
+	} else {
+		h.recordAudit(c, "CONFIRM_ORDER", "ยืนยันและออกบิลคำสั่งซื้อ", "ORDER", order.OrderNumber, "ยืนยันคำสั่งซื้อ "+order.OrderNumber+" ลูกค้า: "+order.CustomerName+" ยอดสุทธิ ฿"+formatMoney(order.GrandTotal)+" (ตัดสต็อก "+strconv.Itoa(len(order.Items))+" รายการ)")
 	}
 	c.JSON(status, gin.H{
 		"order":          order,
@@ -270,6 +317,7 @@ func (h *APIHandler) CancelOrder(c *gin.Context) {
 		return
 	}
 
+	h.recordAudit(c, "CANCEL_ORDER", "ยกเลิกคำสั่งซื้อ & คืนสต็อก", "ORDER", order.OrderNumber, "ยกเลิกใบสั่งซื้อ "+order.OrderNumber+" (เหตุผล: "+req.Reason+") และคืนสต็อกสินค้าเรียบร้อยแล้ว")
 	c.JSON(http.StatusOK, gin.H{"order": order})
 }
 
@@ -295,6 +343,7 @@ func (h *APIHandler) UpdateOrderPayment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "CONFIRM_PAYMENT", "ยืนยันรับชำระเงิน", "ORDER", order.OrderNumber, "บันทึกการชำระเงินใบสั่งซื้อ "+order.OrderNumber+" สถานะ: "+order.PaymentStatus+" ยอดเงิน ฿"+formatMoney(order.GrandTotal))
 	c.JSON(http.StatusOK, gin.H{"order": order})
 }
 
@@ -349,6 +398,7 @@ func (h *APIHandler) CancelInboxMessage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "CLOSE_CHAT", "ปิดงานแชท (ไม่ออกบิล)", "CHAT", msg.SenderName, "ปิดงานแชทของลูกค้า "+msg.SenderName+" (ลูกค้าไม่รับสินค้า/ยกเลิกคำขอ)")
 	c.JSON(http.StatusOK, gin.H{"message": msg})
 }
 
@@ -363,6 +413,7 @@ func (h *APIHandler) ReopenInboxMessage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "REOPEN_CHAT", "เปิดแชทกลับมาออกบิล", "CHAT", msg.SenderName, "เปิดแชทของลูกค้า "+msg.SenderName+" กลับมารอดำเนินการออกบิลใหม่")
 	c.JSON(http.StatusOK, gin.H{"message": msg})
 }
 
@@ -670,6 +721,18 @@ func (h *APIHandler) Login(c *gin.Context) {
 	}
 
 	perms := h.orderService.GetPermissionsForRole(user.Role)
+	_ = h.orderService.LogAudit(models.AuditLog{
+		UserID:     user.ID,
+		UserName:   user.FullName,
+		UserEmail:  user.Email,
+		UserRole:   user.Role,
+		Action:     "LOGIN",
+		ActionName: "เข้าสู่ระบบ",
+		EntityType: "AUTH",
+		EntityID:   user.Email,
+		Details:    "ผู้ใช้งาน " + user.FullName + " (" + user.Role + ") เข้าสู่ระบบสำเร็จผ่านเว็บเบราว์เซอร์",
+		IPAddress:  c.ClientIP(),
+	})
 	c.JSON(http.StatusOK, gin.H{
 		"token":       token,
 		"expires_at":  exp,
@@ -717,6 +780,7 @@ func (h *APIHandler) UpdateRolePermission(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "UPDATE_PERMISSION", "ปรับการตั้งค่าสิทธิ์", "PERMISSION", role, "บันทึกการตั้งค่าสิทธิ์สำหรับบทบาท "+role)
 	c.JSON(http.StatusOK, gin.H{"permission": updated})
 }
 
@@ -749,6 +813,7 @@ func (h *APIHandler) UpdateUserRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "UPDATE_USER_ROLE", "เปลี่ยนบทบาทผู้ใช้", "USER", updated.Email, "เปลี่ยนบทบาทของ "+updated.FullName+" ("+updated.Email+") เป็น "+req.Role)
 	c.JSON(http.StatusOK, gin.H{"user": updated})
 }
 
@@ -777,6 +842,7 @@ func (h *APIHandler) CreateUser(c *gin.Context) {
 		return
 	}
 
+	h.recordAudit(c, "CREATE_USER", "สร้างบัญชีผู้ใช้ใหม่", "USER", user.Email, "สร้างบัญชีผู้ใช้งานใหม่: "+user.FullName+" ("+user.Email+") บทบาท: "+user.Role)
 	c.JSON(http.StatusCreated, gin.H{"user": user})
 }
 
@@ -796,5 +862,31 @@ func (h *APIHandler) DeleteUser(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.recordAudit(c, "DELETE_USER", "ลบบัญชีผู้ใช้งาน", "USER", strconv.FormatUint(idVal, 10), "ลบบัญชีผู้ใช้ ID: "+strconv.FormatUint(idVal, 10)+" ออกจากระบบ")
 	c.JSON(http.StatusOK, gin.H{"message": "ลบผู้ใช้งานเรียบร้อยแล้ว"})
+}
+
+func (h *APIHandler) GetAuditLogs(c *gin.Context) {
+	entityType := strings.TrimSpace(c.Query("entity_type"))
+	search := strings.TrimSpace(c.Query("search"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+
+	logs, total, err := h.orderService.GetAuditLogs(services.AuditLogFilter{
+		EntityType: entityType,
+		Search:     search,
+		Limit:      limit,
+		Offset:     offset,
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "ไม่สามารถดึงบันทึกกิจกรรมได้: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"logs":   logs,
+		"total":  total,
+		"limit":  limit,
+		"offset": offset,
+	})
 }

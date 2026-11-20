@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { X, ShieldCheck, Users, Check, AlertCircle, Save, Plus, Trash2, UserPlus, Lock, Mail, User } from 'lucide-vue-next'
+import { X, ShieldCheck, Users, Check, AlertCircle, Save, Plus, Trash2, UserPlus, Lock, Mail, User, ClipboardList } from 'lucide-vue-next'
 import { api } from '../services/api'
 import type { RolePermission, AuthUser } from '../types/order'
 import CustomSelect, { type SelectOption } from './ui/CustomSelect.vue'
@@ -21,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'permissions-updated'): void
+  (e: 'open-audit-log'): void
 }>()
 
 const activeTab = ref<'users' | 'permissions'>('users')
@@ -252,16 +253,28 @@ async function confirmDeleteUser() {
           </button>
         </div>
 
-        <!-- Add User Action (Only on Users Tab) -->
-        <button
-          v-if="activeTab === 'users' && currentUser?.role === 'SUPERADMIN'"
-          type="button"
-          @click="showCreateModal = true"
-          class="mb-2 sm:mb-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
-        >
-          <Plus class="h-3.5 w-3.5" />
-          เพิ่มผู้ใช้งานใหม่
-        </button>
+        <div class="flex items-center gap-2 mb-2 sm:mb-0">
+          <button
+            type="button"
+            @click="emit('open-audit-log')"
+            class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            title="ตรวจสอบบันทึกกิจกรรมย้อนหลังของผู้ใช้งานทุกคน"
+          >
+            <ClipboardList class="h-3.5 w-3.5 text-slate-500" />
+            <span>Audit Log</span>
+          </button>
+
+          <!-- Add User Action (Only on Users Tab) -->
+          <button
+            v-if="activeTab === 'users' && currentUser?.role === 'SUPERADMIN'"
+            type="button"
+            @click="showCreateModal = true"
+            class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+          >
+            <Plus class="h-3.5 w-3.5" />
+            เพิ่มผู้ใช้งานใหม่
+          </button>
+        </div>
       </div>
 
       <!-- Notification Alerts -->

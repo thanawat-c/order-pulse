@@ -34,6 +34,7 @@ import {
   TrendingUp,
   Zap,
   FileText,
+  ClipboardList,
 } from 'lucide-vue-next'
 import { api, getStoredUser, getStoredToken, setOnUnauthorized } from './services/api'
 import {
@@ -57,6 +58,7 @@ import LoginView from './components/LoginView.vue'
 import RestockModal from './components/RestockModal.vue'
 import ProductFormModal from './components/ProductFormModal.vue'
 import RolePermissionModal from './components/RolePermissionModal.vue'
+import AuditLogModal from './components/AuditLogModal.vue'
 import CustomSelect, { type SelectOption } from './components/ui/CustomSelect.vue'
 import ConfirmDialog from './components/ui/ConfirmDialog.vue'
 import { ShieldCheck, UserCheck } from 'lucide-vue-next'
@@ -74,6 +76,7 @@ const activeTab = ref<'workbench' | 'orders' | 'inventory' | 'dashboard'>('workb
 const mobilePane = ref<'inbox' | 'chat' | 'order'>('order')
 const inventorySubTab = ref<'products' | 'movements'>('products')
 const showRoleModal = ref(false)
+const showAuditLogModal = ref(false)
 const userMenuOpen = ref(false)
 
 function getUserInitials(name?: string): string {
@@ -202,6 +205,14 @@ const selectedPaymentMethod = ref<'TRANSFER' | 'CREDIT_30D' | 'COD'>('TRANSFER')
 function getProductUnit(sku?: string, name?: string): string {
   const prod = products.value.find((p) => (sku && p.sku === sku) || (name && p.name === name))
   return prod?.unit || 'ชิ้น'
+}
+
+function formatMovementReason(reason?: string): string {
+  if (!reason) return '-'
+  if (reason === 'Order Confirmed' || reason.toLowerCase() === 'order confirmed') {
+    return 'ตัดสต็อกจากการยืนยันคำสั่งซื้อ'
+  }
+  return reason
 }
 
 function getMovementBadge(mov: StockMovement) {
@@ -1182,6 +1193,14 @@ onUnmounted(() => {
               >
                 <Users class="h-4 w-4 text-slate-500" />
                 <span>จัดการทีมและสิทธิ์</span>
+              </button>
+
+              <button
+                @click="showAuditLogModal = true"
+                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
+              >
+                <ClipboardList class="h-4 w-4 text-slate-500" />
+                <span>ประวัติกิจกรรมระบบ (Audit Log)</span>
               </button>
 
               <button
@@ -2354,7 +2373,7 @@ onUnmounted(() => {
 
                 <!-- Reason & Inspector -->
                 <div class="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span>{{ mov.reason || '-' }}</span>
+                  <span>{{ formatMovementReason(mov.reason) }}</span>
                   <span v-if="mov.inspector" class="text-slate-400">• ตรวจรับโดย: {{ mov.inspector }}</span>
                   <span v-if="mov.batch_no" class="text-slate-400">• Lot: {{ mov.batch_no }}</span>
                 </div>
@@ -2413,7 +2432,7 @@ onUnmounted(() => {
                       </span>
                     </td>
                     <td class="px-4 py-3 text-xs text-slate-600">
-                      <div>{{ mov.reason || '-' }}</div>
+                      <div>{{ formatMovementReason(mov.reason) }}</div>
                       <div v-if="mov.inspector" class="text-[11px] text-slate-400 mt-0.5">ผู้ตรวจรับ: {{ mov.inspector }}</div>
                       <div v-if="mov.batch_no" class="text-[11px] text-slate-400">Lot: {{ mov.batch_no }}</div>
                     </td>
@@ -3166,7 +3185,13 @@ onUnmounted(() => {
       :open="showRoleModal"
       :current-user="currentUser"
       @close="showRoleModal = false"
+      @open-audit-log="showRoleModal = false; showAuditLogModal = true"
       @permissions-updated="loadAllData"
+    />
+
+    <AuditLogModal
+      :open="showAuditLogModal"
+      @close="showAuditLogModal = false"
     />
 
     <!-- Confirmation Modal for Destructive Actions (Clean UI Component) -->

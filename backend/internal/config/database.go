@@ -86,8 +86,13 @@ func ConnectDatabase() (*gorm.DB, error) {
 		&models.ChatMessage{},
 		&models.User{},
 		&models.RolePermission{},
+		&models.AuditLog{},
 	); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
+	}
+
+	if err := SeedInitialData(db, false); err != nil {
+		return nil, fmt.Errorf("failed to seed initial data: %w", err)
 	}
 
 	// Sanitize legacy English stock movement reasons to clean Thai business terms
@@ -95,10 +100,6 @@ func ConnectDatabase() (*gorm.DB, error) {
 		"doc_type": "ORDER_DEDUCTION",
 		"reason":   "ตัดสต็อกจากการยืนยันคำสั่งซื้อ",
 	}).Error
-
-	if err := SeedInitialData(db, false); err != nil {
-		return nil, fmt.Errorf("failed to seed initial data: %w", err)
-	}
 
 	return db, nil
 }
@@ -533,7 +534,8 @@ func SeedInitialData(db *gorm.DB, forceReset bool) error {
 				ProductName:  cat6.Name,
 				ChangeQty:    -5,
 				BalanceAfter: cat6.Stock,
-				Reason:       "Order Confirmed",
+				DocType:      "ORDER_DEDUCTION",
+				Reason:       "ตัดสต็อกจากการยืนยันคำสั่งซื้อ",
 				ReferenceID:  "ORD-20261107-001",
 				CreatedAt:    time.Now().Add(-3 * time.Hour),
 			},
@@ -543,7 +545,8 @@ func SeedInitialData(db *gorm.DB, forceReset bool) error {
 				ProductName:  surge.Name,
 				ChangeQty:    -2,
 				BalanceAfter: surge.Stock,
-				Reason:       "Order Confirmed",
+				DocType:      "ORDER_DEDUCTION",
+				Reason:       "ตัดสต็อกจากการยืนยันคำสั่งซื้อ",
 				ReferenceID:  "ORD-20261107-001",
 				CreatedAt:    time.Now().Add(-3 * time.Hour),
 			},
@@ -553,12 +556,77 @@ func SeedInitialData(db *gorm.DB, forceReset bool) error {
 				ProductName:  therm.Name,
 				ChangeQty:    -4,
 				BalanceAfter: therm.Stock,
-				Reason:       "Order Confirmed",
+				DocType:      "ORDER_DEDUCTION",
+				Reason:       "ตัดสต็อกจากการยืนยันคำสั่งซื้อ",
 				ReferenceID:  "ORD-20261107-002",
 				CreatedAt:    time.Now().Add(-1 * time.Hour),
 			},
 		}
 
-		return tx.Create(&movements).Error
+		if err := tx.Create(&movements).Error; err != nil {
+			return err
+		}
+
+		var auditCount int64
+		_ = tx.Model(&models.AuditLog{}).Count(&auditCount).Error
+		if auditCount == 0 {
+			sampleLogs := []models.AuditLog{
+				{
+					UserID:     1,
+					UserName:   "คุณแอดมิน (ผู้ดูแลระบบ)",
+					UserEmail:  "admin@orderpulse.co",
+					UserRole:   "SUPERADMIN",
+					Action:     "LOGIN",
+					ActionName: "เข้าสู่ระบบ",
+					EntityType: "AUTH",
+					EntityID:   "admin@orderpulse.co",
+					Details:    "เข้าสู่ระบบสำเร็จผ่านเว็บเบราว์เซอร์",
+					IPAddress:  "127.0.0.1",
+					CreatedAt:  time.Now().Add(-5 * time.Hour),
+				},
+				{
+					UserID:     1,
+					UserName:   "คุณแอดมิน (ผู้ดูแลระบบ)",
+					UserEmail:  "admin@orderpulse.co",
+					UserRole:   "SUPERADMIN",
+					Action:     "RESTOCK_INVENTORY",
+					ActionName: "รับสต็อกสินค้าเข้าคลัง",
+					EntityType: "INVENTORY",
+					EntityID:   "NET-CAT6-10M",
+					Details:    "รับสินค้าเข้าคลัง SKU: NET-CAT6-10M จำนวน +50 เส้น (ล็อต B2026-11) โดย คุณแอดมิน",
+					IPAddress:  "127.0.0.1",
+					CreatedAt:  time.Now().Add(-4 * time.Hour),
+				},
+				{
+					UserID:     1,
+					UserName:   "คุณแอดมิน (ผู้ดูแลระบบ)",
+					UserEmail:  "admin@orderpulse.co",
+					UserRole:   "SUPERADMIN",
+					Action:     "CONFIRM_ORDER",
+					ActionName: "ยืนยันและออกบิลคำสั่งซื้อ",
+					EntityType: "ORDER",
+					EntityID:   "ORD-20261107-001",
+					Details:    "ยืนยันคำสั่งซื้อ ORD-20261107-001 คุณสมชาย วงศ์สวัสดิ์ ยอดสุทธิ ฿2,380.75 (ตัดสต็อก 2 รายการ)",
+					IPAddress:  "127.0.0.1",
+					CreatedAt:  time.Now().Add(-3 * time.Hour),
+				},
+				{
+					UserID:     1,
+					UserName:   "คุณแอดมิน (ผู้ดูแลระบบ)",
+					UserEmail:  "admin@orderpulse.co",
+					UserRole:   "SUPERADMIN",
+					Action:     "CONFIRM_ORDER",
+					ActionName: "ยืนยันและออกบิลคำสั่งซื้อ",
+					EntityType: "ORDER",
+					EntityID:   "ORD-20261107-002",
+					Details:    "ยืนยันคำสั่งซื้อ ORD-20261107-002 คุณแพรวา ยอดสุทธิ ฿1,498.00 (ตัดสต็อก 1 รายการ)",
+					IPAddress:  "127.0.0.1",
+					CreatedAt:  time.Now().Add(-1 * time.Hour),
+				},
+			}
+			_ = tx.Create(&sampleLogs).Error
+		}
+
+		return nil
 	})
 }

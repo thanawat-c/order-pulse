@@ -1402,3 +1402,52 @@ func (s *OrderService) DeleteUser(userID uint, currentUserID uint) error {
 	}
 	return s.db.Delete(&user).Error
 }
+
+// AuditLogFilter specifies search and pagination options for audit trail retrieval.
+type AuditLogFilter struct {
+	EntityType string
+	UserID     uint
+	Search     string
+	Limit      int
+	Offset     int
+}
+
+// LogAudit records an immutable forensic audit log entry.
+func (s *OrderService) LogAudit(logEntry models.AuditLog) error {
+	if logEntry.CreatedAt.IsZero() {
+		logEntry.CreatedAt = time.Now()
+	}
+	return s.db.Create(&logEntry).Error
+}
+
+// GetAuditLogs retrieves audit trail entries matching filter criteria, ordered from newest to oldest.
+func (s *OrderService) GetAuditLogs(filter AuditLogFilter) ([]models.AuditLog, int64, error) {
+	query := s.db.Model(&models.AuditLog{})
+
+	if filter.EntityType != "" && filter.EntityType != "ALL" {
+		query = query.Where("entity_type = ?", filter.EntityType)
+	}
+	if filter.UserID > 0 {
+		query = query.Where("user_id = ?", filter.UserID)
+	}
+	if filter.Search != "" {
+		q := "%" + strings.ToLower(filter.Search) + "%"
+		query = query.Where("LOWER(user_name) LIKE ? OR LOWER(user_email) LIKE ? OR LOWER(entity_id) LIKE ? OR LOWER(action_name) LIKE ? OR LOWER(details) LIKE ?", q, q, q, q, q)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 50
+	} else if limit > 200 {
+		limit = 200
+	}
+
+	var logs []models.AuditLog
+	err := query.Order("created_at DESC, id DESC").Offset(filter.Offset).Limit(limit).Find(&logs).Error
+	return logs, total, err
+}

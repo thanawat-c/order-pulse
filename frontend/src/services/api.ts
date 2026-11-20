@@ -1,4 +1,5 @@
 import type {
+  AuditLog,
   AuthUser,
   ChatMessage,
   ConfirmOrderPayload,
@@ -200,6 +201,17 @@ export const api = {
     await request(`/users/${userId}`, {
       method: 'DELETE',
     })
+  },
+
+  async getAuditLogs(params?: { entity_type?: string; search?: string; limit?: number; offset?: number }): Promise<{ logs: AuditLog[]; total: number }> {
+    const query = new URLSearchParams()
+    if (params?.entity_type && params.entity_type !== 'ALL') query.set('entity_type', params.entity_type)
+    if (params?.search) query.set('search', params.search)
+    if (params?.limit) query.set('limit', String(params.limit))
+    if (params?.offset) query.set('offset', String(params.offset))
+    const qStr = query.toString()
+    const url = `/audit-logs${qStr ? '?' + qStr : ''}`
+    return request<{ logs: AuditLog[]; total: number }>(url)
   },
 
   async parseChatOrder(rawChatText: string): Promise<ParseOrderResult> {

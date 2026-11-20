@@ -58,6 +58,7 @@ func AuthRequired() gin.HandlerFunc {
 
 		c.Set("user_id", claims.Sub)
 		c.Set("user_email", claims.Email)
+		c.Set("user_full_name", claims.FullName)
 		c.Set("user_role", claims.Role)
 		c.Next()
 	}

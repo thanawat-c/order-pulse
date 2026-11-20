@@ -179,3 +179,18 @@ export interface AuthUser {
   role: string
   permissions?: RolePermission
 }
+
+export interface AuditLog {
+  id: number
+  user_id: number
+  user_name: string
+  user_email: string
+  user_role: string
+  action: string
+  action_name: string
+  entity_type: string
+  entity_id: string
+  details: string
+  ip_address: string
+  created_at: string
+}

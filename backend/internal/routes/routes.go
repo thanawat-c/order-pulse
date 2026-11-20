@@ -108,6 +108,9 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.POST("/users", middleware.RequireRole("SUPERADMIN"), handler.CreateUser)
 			protected.PATCH("/users/:id/role", middleware.RequireRole("SUPERADMIN"), handler.UpdateUserRole)
 			protected.DELETE("/users/:id", middleware.RequireRole("SUPERADMIN"), handler.DeleteUser)
+
+			// Activity & Audit Trail Log
+			protected.GET("/audit-logs", handler.GetAuditLogs)
 		}
 	}
 

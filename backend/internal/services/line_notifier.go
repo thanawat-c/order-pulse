@@ -480,7 +480,8 @@ func IsCustomerWholeOrderCancelText(raw string) bool {
 	return false
 }
 
-func formatMoney(val float64) string {
+// FormatMoney formats a numeric amount to Thai Baht currency string (e.g. 1,234.50).
+func FormatMoney(val float64) string {
 	whole := int64(val)
 	cents := int64((val-float64(whole))*100 + 0.5)
 	if cents >= 100 {
@@ -496,6 +497,10 @@ func formatMoney(val float64) string {
 		out = append(out, byte(c))
 	}
 	return fmt.Sprintf("%s.%02d", string(out), cents)
+}
+
+func formatMoney(val float64) string {
+	return FormatMoney(val)
 }
 
 // FormatLineDraftReply builds an automatic acknowledgement reply when a customer sends an order in LINE,
