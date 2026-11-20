@@ -162,6 +162,7 @@ const todayLogsCount = computed(() => {
   <div
     v-if="open"
     class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+    @click.self="emit('close')"
   >
     <div
       class="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
@@ -417,3 +418,4 @@ const todayLogsCount = computed(() => {
     </div>
   </div>
 </template>
+

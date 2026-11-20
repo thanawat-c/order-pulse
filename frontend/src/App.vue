@@ -1177,7 +1177,7 @@ onUnmounted(() => {
           <!-- Dropdown Popover -->
           <div
             v-if="userMenuOpen"
-            class="absolute right-0 top-full mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50 animate-in fade-in zoom-in-95 duration-100"
+            class="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50 animate-in fade-in zoom-in-95 duration-100"
             @click="userMenuOpen = false"
           >
             <div class="border-b border-slate-100 px-3 py-2 text-xs">
@@ -1189,26 +1189,26 @@ onUnmounted(() => {
               <button
                 v-if="currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN'"
                 @click="showRoleModal = true"
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
+                class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition text-left"
               >
-                <Users class="h-4 w-4 text-slate-500" />
-                <span>จัดการทีมและสิทธิ์</span>
+                <Users class="h-4 w-4 shrink-0 text-slate-500" />
+                <span class="whitespace-nowrap">จัดการทีมและสิทธิ์</span>
               </button>
 
               <button
                 @click="showAuditLogModal = true"
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
+                class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition text-left"
               >
-                <ClipboardList class="h-4 w-4 text-slate-500" />
-                <span>ประวัติกิจกรรมระบบ (Audit Log)</span>
+                <ClipboardList class="h-4 w-4 shrink-0 text-slate-500" />
+                <span class="whitespace-nowrap">ประวัติกิจกรรม (Audit Log)</span>
               </button>
 
               <button
                 @click="handleLogout"
-                class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
+                class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition text-left"
               >
-                <LogOut class="h-4 w-4" />
-                <span>ออกจากระบบ</span>
+                <LogOut class="h-4 w-4 shrink-0" />
+                <span class="whitespace-nowrap">ออกจากระบบ</span>
               </button>
             </div>
           </div>
