@@ -61,10 +61,13 @@ export function buildLineOrderSummary(order: Order): string {
     `รวมมูลค่าสินค้า: ฿${formatMoney(order.sub_total)}`,
     `VAT 7%: ฿${formatMoney(order.vat_amount)}`,
     `ยอดสุทธิ: ฿${formatMoney(order.grand_total)} บาท`,
-    `สถานที่จัดส่ง: ${order.shipping_address}`
+    `────────────────────`,
+    `สถานที่จัดส่ง: ${order.shipping_address || 'ตามที่อยู่ในระบบ'}`,
+    order.tax_id ? `เลขประจำตัวผู้เสียภาษี: ${order.tax_id}` : '',
+    order.notes ? `หมายเหตุ: ${order.notes}` : ''
   )
 
-  return lines.join('\n')
+  return lines.filter(Boolean).join('\n')
 }
 
 function downloadCsvFile(filename: string, headers: string[], rows: (string | number)[][]) {
@@ -117,7 +120,8 @@ export function exportProductsToCsv(products: Product[]) {
 export function exportOrdersToCsv(orders: Order[]) {
   const headers = [
     'เลขที่ใบสั่งซื้อ',
-    'สถานะ',
+    'สถานะคำสั่งซื้อ',
+    'สถานะชำระเงิน',
     'วันที่สร้าง',
     'ช่องทาง',
     'ชื่อลูกค้า',
@@ -132,13 +136,20 @@ export function exportOrdersToCsv(orders: Order[]) {
   ]
   const rows = orders.map((o) => [
     o.order_number,
-    o.status,
+    o.status === 'CONFIRMED' ? 'ยืนยันแล้ว' : o.status === 'CANCELLED' ? 'ยกเลิกแล้ว' : o.status,
+    o.payment_status === 'PAID'
+      ? 'ชำระเงินแล้ว'
+      : o.payment_status === 'SLIP_UPLOADED'
+      ? 'แจ้งโอนแล้ว (รอตรวจสลิป)'
+      : o.payment_status === 'CREDIT'
+      ? 'เครดิต 30 วัน'
+      : 'รอชำระเงิน',
     o.created_at,
     o.source_channel,
     o.customer_name,
-    o.customer_company,
-    o.customer_phone,
-    o.tax_id,
+    o.customer_company || '-',
+    o.customer_phone || '-',
+    o.tax_id || '-',
     o.sub_total.toFixed(2),
     o.vat_amount.toFixed(2),
     o.grand_total.toFixed(2),
@@ -164,16 +175,32 @@ export function exportStockMovementsToCsv(
     'รายการ/หมายเหตุ',
     'ผู้ดำเนินการ',
   ]
+  const formatDocType = (docType?: string, changeQty?: number) => {
+    if (docType === 'ORDER_DEDUCTION') return 'ตัดสต็อก (ขาย)'
+    if (docType === 'RESTOCK_REVERSAL') return 'คืนสต็อก'
+    if (docType === 'INITIAL_INVENTORY') return 'สต็อกตั้งต้น'
+    if (docType === 'GOODS_RECEIPT') return 'รับเข้าคลัง'
+    return (changeQty || 0) < 0 ? 'ตัดสต็อก (ขาย)' : 'รับเข้าคลัง'
+  }
+
+  const formatReason = (reason?: string) => {
+    if (!reason) return '-'
+    if (reason === 'Order Confirmed' || reason.toLowerCase() === 'order confirmed') {
+      return 'ตัดสต็อกจากการยืนยันคำสั่งซื้อ'
+    }
+    return reason
+  }
+
   const rows = movements.map((m) => [
     m.created_at,
     m.sku || '-',
     m.product_name,
-    m.doc_type || (m.change_qty < 0 ? 'ORDER_DEDUCTION' : 'GOODS_RECEIPT'),
+    formatDocType(m.doc_type, m.change_qty),
     m.change_qty,
     getUnit ? getUnit(m.sku, m.product_name) : 'ชิ้น',
     m.balance_after,
-    m.reference_id,
-    m.reason,
+    m.reference_id || '-',
+    formatReason(m.reason),
     m.inspector || '-',
   ])
   downloadCsvFile(`orderpulse-stock-movements-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
