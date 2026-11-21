@@ -81,13 +81,13 @@ function getInitials(name: string): string {
 function getRoleBadgeClass(role: string): string {
   switch (role) {
     case 'SUPERADMIN':
-      return 'bg-purple-50 text-purple-700 border-purple-200'
+      return 'bg-slate-900 text-white border-slate-900 font-semibold'
     case 'ADMIN':
-      return 'bg-blue-50 text-blue-700 border-blue-200'
+      return 'bg-slate-100 text-slate-800 border-slate-300 font-medium'
     case 'STAFF':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      return 'bg-slate-50 text-slate-700 border-slate-200'
     default:
-      return 'bg-slate-100 text-slate-700 border-slate-200'
+      return 'bg-slate-50 text-slate-600 border-slate-200'
   }
 }
 
@@ -379,7 +379,7 @@ async function confirmDeleteUser() {
                 <Save class="h-3.5 w-3.5" />
                 {{ savingRole === perm.role ? 'กำลังบันทึก...' : 'บันทึกสิทธิ์' }}
               </button>
-              <span v-else-if="perm.role === 'SUPERADMIN'" class="text-[11px] font-medium text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-md">
+              <span v-else-if="perm.role === 'SUPERADMIN'" class="text-[11px] font-medium text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
                 สิทธิ์สูงสุดทุกฟังก์ชัน
               </span>
             </div>

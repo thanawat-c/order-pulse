@@ -1165,10 +1165,9 @@ onUnmounted(() => {
             <span
               :class="[
                 'rounded px-1.5 py-0.5 text-[10px] font-semibold border',
-                currentUser.role === 'SUPERADMIN' ? 'bg-purple-50 text-purple-700 border-purple-200' :
-                currentUser.role === 'ADMIN' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                currentUser.role === 'STAFF' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                'bg-slate-50 text-slate-600 border-slate-200'
+                currentUser.role === 'SUPERADMIN' ? 'bg-slate-900 text-white border-slate-900' :
+                currentUser.role === 'ADMIN' ? 'bg-slate-100 text-slate-800 border-slate-300' :
+                'bg-slate-50 text-slate-700 border-slate-200'
               ]"
             >
               {{ getRoleLabel(currentUser.role) }}
@@ -1365,10 +1364,7 @@ onUnmounted(() => {
               ]"
             >
               <div
-                :class="[
-                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
-                  msg.channel.includes('LINE') ? 'bg-emerald-600' : 'bg-blue-600',
-                ]"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-700"
               >
                 {{ getInitial(msg.sender_name) }}
               </div>
@@ -1459,7 +1455,7 @@ onUnmounted(() => {
           <div class="flex-1 space-y-4 overflow-y-auto p-4">
             <div class="flex items-start gap-2.5">
               <div
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-700"
               >
                 {{ getInitial(activeInboxMessage?.sender_name || 'ลูกค้า') }}
               </div>
@@ -2786,36 +2782,33 @@ onUnmounted(() => {
         <!-- 1. Urgent Action Center Banner (แจ้งเตือนงานค้างด่วน) -->
         <div
           v-if="urgentActionItems.hasUrgent"
-          class="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/90 via-amber-50/40 to-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
+          class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
         >
-          <div class="flex items-center gap-3">
-            <span class="relative flex h-3 w-3 shrink-0">
-              <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
-              <span class="relative inline-flex h-3 w-3 rounded-full bg-amber-500"></span>
-            </span>
-            <div>
-              <div class="text-xs font-bold text-amber-950">สิ่งที่ต้องจัดการด่วน (Action Required)</div>
-              <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-amber-900">
-                <span v-if="urgentActionItems.pendingChats > 0" class="font-semibold text-blue-900">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 border border-amber-200/80">
+              <AlertTriangle class="h-4 w-4" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900">สิ่งที่ต้องจัดการด่วน</div>
+              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                <span v-if="urgentActionItems.pendingChats > 0" class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800 border border-slate-200">
                   {{ urgentActionItems.pendingChats }} แชทลูกค้ารอเปิดบิล
                 </span>
-                <span v-if="urgentActionItems.pendingChats > 0 && urgentActionItems.outOfStock > 0">•</span>
-                <span v-if="urgentActionItems.outOfStock > 0" class="font-semibold text-rose-700">
+                <span v-if="urgentActionItems.outOfStock > 0" class="rounded bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 border border-rose-200/80">
                   {{ urgentActionItems.outOfStock }} สินค้าหมดสต็อก
                 </span>
-                <span v-if="urgentActionItems.pendingSlips > 0">•</span>
-                <span v-if="urgentActionItems.pendingSlips > 0" class="font-semibold text-emerald-800">
+                <span v-if="urgentActionItems.pendingSlips > 0" class="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 border border-emerald-200/80">
                   {{ urgentActionItems.pendingSlips }} สลิปรอตรวจรับเงิน
                 </span>
               </div>
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 shrink-0">
             <button
               v-if="urgentActionItems.pendingChats > 0"
               @click="activeTab = 'workbench'; mobilePane = 'inbox'"
-              class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
             >
               <span>ไปที่คิวแชท</span>
               <ArrowRight class="h-3.5 w-3.5" />
@@ -2823,7 +2816,7 @@ onUnmounted(() => {
             <button
               v-else-if="urgentActionItems.outOfStock > 0"
               @click="handleQuickRestock"
-              class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
             >
               <span>เติมสต็อกด่วน</span>
               <ArrowRight class="h-3.5 w-3.5" />
@@ -2834,7 +2827,7 @@ onUnmounted(() => {
         <!-- 2. Refined KPI Cards (4 Cards with Icons & Context) -->
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <!-- Card 1: Revenue -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">ยอดขายสุทธิสะสม</span>
@@ -2842,57 +2835,57 @@ onUnmounted(() => {
                   ฿{{ formatCurrency(stats?.total_revenue || 0) }}
                 </div>
               </div>
-              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                <CircleDollarSign class="h-5 w-5" />
+              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-50 text-slate-700 border border-slate-200/80">
+                <CircleDollarSign class="h-4 w-4" />
               </div>
             </div>
             <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
               <span class="text-slate-500">บิลยืนยันแล้ว:</span>
-              <span class="font-semibold text-emerald-700">{{ stats?.total_orders || 0 }} บิล</span>
+              <span class="font-semibold text-slate-900">{{ stats?.total_orders || 0 }} บิล</span>
             </div>
           </div>
 
           <!-- Card 2: Cash Flow / Paid -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">รับชำระแล้ว (เงินสด/โอน)</span>
-                <div class="mt-1.5 text-2xl font-bold tabular-nums text-blue-700">
+                <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
                   ฿{{ formatCurrency(paymentBreakdown.paid) }}
                 </div>
               </div>
-              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
-                <Wallet class="h-5 w-5" />
+              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-50 text-slate-700 border border-slate-200/80">
+                <Wallet class="h-4 w-4" />
               </div>
             </div>
             <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
               <span class="text-slate-500">เครดิต 30 วัน:</span>
-              <span class="font-semibold text-purple-700">฿{{ formatCurrency(paymentBreakdown.credit) }}</span>
+              <span class="font-semibold text-slate-700">฿{{ formatCurrency(paymentBreakdown.credit) }}</span>
             </div>
           </div>
 
           <!-- Card 3: Stock Warning -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">สินค้าต้องเติมสต็อก</span>
-                <div class="mt-1.5 text-2xl font-bold tabular-nums text-amber-600">
+                <div class="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
                   {{ (stats?.low_stock_count || 0) + (stats?.out_of_stock_count || 0) }}
                   <span class="text-sm font-normal text-slate-500">รายการ</span>
                 </div>
               </div>
-              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
-                <AlertTriangle class="h-5 w-5" />
+              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-50 text-slate-700 border border-slate-200/80">
+                <AlertTriangle class="h-4 w-4" />
               </div>
             </div>
             <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
               <span class="text-slate-500">หมดสต็อก:</span>
-              <span class="font-semibold text-rose-600">{{ stats?.out_of_stock_count || 0 }} • ใกล้หมด {{ stats?.low_stock_count || 0 }}</span>
+              <span class="font-semibold text-rose-700">{{ stats?.out_of_stock_count || 0 }} • ใกล้หมด {{ stats?.low_stock_count || 0 }}</span>
             </div>
           </div>
 
           <!-- Card 4: Inventory Ready -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">สินค้าพร้อมขายในคลัง</span>
@@ -2901,8 +2894,8 @@ onUnmounted(() => {
                   <span class="text-sm font-normal text-slate-500">/ {{ products.length }} รายการ</span>
                 </div>
               </div>
-              <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
-                <Boxes class="h-5 w-5" />
+              <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-50 text-slate-700 border border-slate-200/80">
+                <Boxes class="h-4 w-4" />
               </div>
             </div>
             <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">

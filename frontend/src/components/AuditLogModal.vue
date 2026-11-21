@@ -105,45 +105,45 @@ function formatDate(isoStr: string): string {
 function getActionBadge(action: string) {
   switch (action) {
     case 'CONFIRM_ORDER':
-      return { label: 'ออกบิลคำสั่งซื้อ', class: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+      return { label: 'ออกบิลคำสั่งซื้อ', class: 'bg-emerald-50 text-emerald-800 border-emerald-200/70' }
     case 'CANCEL_ORDER':
-      return { label: 'ยกเลิกคำสั่งซื้อ', class: 'bg-rose-50 text-rose-700 border-rose-200' }
+      return { label: 'ยกเลิกคำสั่งซื้อ', class: 'bg-rose-50 text-rose-700 border-rose-200/70' }
     case 'CONFIRM_PAYMENT':
-      return { label: 'ยืนยันรับเงิน', class: 'bg-emerald-50 text-emerald-800 border-emerald-300' }
+      return { label: 'ยืนยันรับเงิน', class: 'bg-emerald-50 text-emerald-800 border-emerald-200/70' }
     case 'RESTOCK_INVENTORY':
-      return { label: 'รับสต็อกเข้าคลัง', class: 'bg-blue-50 text-blue-700 border-blue-200' }
+      return { label: 'รับสต็อกเข้าคลัง', class: 'bg-slate-100 text-slate-800 border-slate-200' }
     case 'CREATE_PRODUCT':
-      return { label: 'เพิ่มสินค้าใหม่', class: 'bg-indigo-50 text-indigo-700 border-indigo-200' }
+      return { label: 'เพิ่มสินค้าใหม่', class: 'bg-slate-100 text-slate-800 border-slate-200' }
     case 'UPDATE_PRODUCT':
-      return { label: 'แก้ไขสินค้า', class: 'bg-amber-50 text-amber-700 border-amber-200' }
+      return { label: 'แก้ไขสินค้า', class: 'bg-slate-100 text-slate-700 border-slate-200' }
     case 'CREATE_USER':
-      return { label: 'สร้างบัญชีผู้ใช้', class: 'bg-purple-50 text-purple-700 border-purple-200' }
+      return { label: 'สร้างบัญชีผู้ใช้', class: 'bg-slate-100 text-slate-800 border-slate-200' }
     case 'DELETE_USER':
-      return { label: 'ลบบัญชีผู้ใช้', class: 'bg-rose-50 text-rose-700 border-rose-200' }
+      return { label: 'ลบบัญชีผู้ใช้', class: 'bg-rose-50 text-rose-700 border-rose-200/70' }
     case 'UPDATE_USER_ROLE':
-      return { label: 'เปลี่ยนบทบาท', class: 'bg-purple-50 text-purple-700 border-purple-200' }
+      return { label: 'เปลี่ยนบทบาท', class: 'bg-slate-100 text-slate-800 border-slate-200' }
     case 'UPDATE_PERMISSION':
-      return { label: 'ปรับสิทธิ์ระบบ', class: 'bg-violet-50 text-violet-700 border-violet-200' }
+      return { label: 'ปรับสิทธิ์ระบบ', class: 'bg-slate-100 text-slate-800 border-slate-200' }
     case 'LOGIN':
-      return { label: 'เข้าสู่ระบบ', class: 'bg-slate-100 text-slate-700 border-slate-200' }
+      return { label: 'เข้าสู่ระบบ', class: 'bg-slate-50 text-slate-600 border-slate-200' }
     case 'CLOSE_CHAT':
-      return { label: 'ปิดงานแชท', class: 'bg-slate-100 text-slate-600 border-slate-200' }
+      return { label: 'ปิดงานแชท', class: 'bg-slate-50 text-slate-600 border-slate-200' }
     case 'REOPEN_CHAT':
-      return { label: 'เปิดแชทใหม่', class: 'bg-blue-50 text-blue-600 border-blue-200' }
+      return { label: 'เปิดแชทใหม่', class: 'bg-slate-100 text-slate-700 border-slate-200' }
     default:
-      return { label: action, class: 'bg-slate-100 text-slate-700 border-slate-200' }
+      return { label: action, class: 'bg-slate-50 text-slate-700 border-slate-200' }
   }
 }
 
 function getRoleBadge(role: string) {
   switch (role) {
     case 'SUPERADMIN':
-      return 'bg-purple-50 text-purple-700 border-purple-200 font-semibold'
+      return 'bg-slate-900 text-white border-slate-900 font-semibold'
     case 'ADMIN':
     case 'MANAGER':
-      return 'bg-blue-50 text-blue-700 border-blue-200 font-medium'
+      return 'bg-slate-100 text-slate-800 border-slate-300 font-medium'
     default:
-      return 'bg-slate-100 text-slate-600 border-slate-200'
+      return 'bg-slate-50 text-slate-600 border-slate-200'
   }
 }
 
