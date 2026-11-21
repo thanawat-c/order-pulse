@@ -23,6 +23,8 @@ import {
   BarChart3,
   PackagePlus,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Settings,
   Users,
   ArrowRight,
@@ -1408,30 +1410,49 @@ onUnmounted(() => {
           ]"
         >
           <!-- Chat Room Header -->
-          <div class="flex h-12 items-center justify-between border-b border-slate-200 bg-white px-4">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="truncate text-sm font-semibold text-slate-900">
+          <div class="flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4">
+            <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <button
+                @click="mobilePane = 'inbox'"
+                class="lg:hidden flex h-7 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition shrink-0 shadow-2xs"
+                title="กลับไปหน้ารายการคิวแชท"
+              >
+                <ChevronLeft class="h-3.5 w-3.5" />
+                <span class="hidden xs:inline">คิวแชท</span>
+              </button>
+              <span class="truncate text-xs sm:text-sm font-semibold text-slate-900">
                 {{ activeInboxMessage?.sender_name || 'ข้อความแชทสั่งซื้อ' }}
               </span>
             </div>
-            <span
-              v-if="activeInboxMessage?.status === 'PROCESSED'"
-              class="rounded bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700"
-            >
-              ออกบิลแล้ว
-            </span>
-            <span
-              v-else-if="activeInboxMessage?.status === 'CANCELLED'"
-              class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500"
-            >
-              ปิดแชทแล้ว
-            </span>
-            <span
-              v-else
-              class="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"
-            >
-              รอดำเนินการ
-            </span>
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <span
+                v-if="activeInboxMessage?.status === 'PROCESSED'"
+                class="rounded bg-emerald-50 px-2 py-0.5 text-[11px] sm:text-xs font-semibold text-emerald-700"
+              >
+                ออกบิลแล้ว
+              </span>
+              <span
+                v-else-if="activeInboxMessage?.status === 'CANCELLED'"
+                class="rounded bg-slate-100 px-2 py-0.5 text-[11px] sm:text-xs font-medium text-slate-500"
+              >
+                ปิดแชทแล้ว
+              </span>
+              <span
+                v-else
+                class="rounded bg-amber-50 px-2 py-0.5 text-[11px] sm:text-xs font-medium text-amber-700"
+              >
+                รอดำเนินการ
+              </span>
+
+              <button
+                @click="mobilePane = 'order'"
+                class="lg:hidden flex h-7 items-center gap-1 rounded-md bg-slate-900 px-2 text-[11px] font-semibold text-white hover:bg-slate-800 transition shrink-0 shadow-2xs"
+                title="ดูสรุปใบสั่งซื้อ"
+              >
+                <span>ใบสั่งซื้อ</span>
+                <ChevronRight class="h-3 w-3" />
+              </button>
+            </div>
           </div>
 
           <!-- Chat Bubble Area -->
@@ -1501,8 +1522,16 @@ onUnmounted(() => {
           ]"
         >
           <!-- Order Sheet Header -->
-          <div class="flex h-12 items-center justify-between border-b border-slate-100 px-5">
-            <div class="flex items-center gap-2">
+          <div class="flex h-12 items-center justify-between border-b border-slate-100 px-3 sm:px-5">
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <button
+                @click="mobilePane = 'chat'"
+                class="lg:hidden flex h-7 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition shrink-0 shadow-2xs"
+                title="กลับไปหน้าข้อความแชท"
+              >
+                <ChevronLeft class="h-3.5 w-3.5" />
+                <span>แชท</span>
+              </button>
               <h2 class="text-sm font-bold text-slate-900">ใบสั่งซื้อ</h2>
               <span
                 v-if="activeInboxMessage?.status === 'PROCESSED'"
@@ -2070,53 +2099,55 @@ onUnmounted(() => {
         </div>
 
         <!-- SUB-TAB A: PRODUCT CATALOG -->
-        <div v-if="inventorySubTab === 'products'" class="rounded-xl border border-slate-200 bg-white p-5">
+        <div v-if="inventorySubTab === 'products'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-base font-bold text-slate-900">รายการสินค้าในคลัง</h2>
               <p class="text-xs text-slate-500">จัดการข้อมูลสินค้า ราคา หน่วยนับ และการรับสต็อกเข้าคลัง</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative flex-1 sm:flex-none">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div class="relative w-full sm:w-56">
                 <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
                   v-model="searchQuery"
                   type="text"
                   placeholder="ค้นหาชื่อสินค้า หรือ SKU..."
-                  class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none sm:w-56"
+                  class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
 
-              <button
-                @click="openCreateProductModal()"
-                :disabled="!canManageInventory"
-                :title="!canManageInventory ? 'ไม่มีสิทธิ์เพิ่มสินค้าใหม่ (เฉพาะ Superadmin/Manager)' : 'เพิ่มสินค้าใหม่'"
-                :class="[
-                  'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition',
-                  canManageInventory
-                    ? 'bg-slate-900 text-white hover:bg-slate-800'
-                    : 'cursor-not-allowed bg-slate-200 text-slate-400 opacity-60'
-                ]"
-              >
-                <Plus class="h-4 w-4" />
-                เพิ่มสินค้าใหม่
-              </button>
+              <div class="flex items-center gap-2">
+                <button
+                  @click="openCreateProductModal()"
+                  :disabled="!canManageInventory"
+                  :title="!canManageInventory ? 'ไม่มีสิทธิ์เพิ่มสินค้าใหม่ (เฉพาะ Superadmin/Manager)' : 'เพิ่มสินค้าใหม่'"
+                  :class="[
+                    'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition',
+                    canManageInventory
+                      ? 'bg-slate-900 text-white hover:bg-slate-800'
+                      : 'cursor-not-allowed bg-slate-200 text-slate-400 opacity-60'
+                  ]"
+                >
+                  <Plus class="h-4 w-4" />
+                  เพิ่มสินค้าใหม่
+                </button>
 
-              <button
-                @click="exportProductsToCsv(filteredProducts)"
-                :disabled="!canExportData"
-                :title="!canExportData ? 'ไม่มีสิทธิ์ส่งออกข้อมูล' : 'ส่งออก CSV'"
-                :class="[
-                  'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition',
-                  canExportData
-                    ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
-                ]"
-              >
-                <Download class="h-3.5 w-3.5" />
-                ส่งออก CSV
-              </button>
+                <button
+                  @click="exportProductsToCsv(filteredProducts)"
+                  :disabled="!canExportData"
+                  :title="!canExportData ? 'ไม่มีสิทธิ์ส่งออกข้อมูล' : 'ส่งออก CSV'"
+                  :class="[
+                    'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition',
+                    canExportData
+                      ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                  ]"
+                >
+                  <Download class="h-3.5 w-3.5" />
+                  ส่งออก CSV
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2282,27 +2313,27 @@ onUnmounted(() => {
         </div>
 
         <!-- SUB-TAB B: STOCK MOVEMENTS LEDGER -->
-        <div v-if="inventorySubTab === 'movements'" class="rounded-xl border border-slate-200 bg-white p-5">
+        <div v-if="inventorySubTab === 'movements'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-base font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก ({{ filteredMovements.length }})</h2>
               <p class="text-xs text-slate-500">บันทึกประวัติการตัดสต็อกจากการขาย, รับสต็อกเข้าคลัง, และคืนสต็อกจากการยกเลิกบิล (Audit Log)</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative flex-1 sm:w-60">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div class="relative w-full sm:w-64">
                 <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
                   v-model="movementSearchQuery"
                   type="text"
                   placeholder="ค้นหาชื่อสินค้า รหัส SKU หรือเลขอ้างอิง..."
-                  class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </div>
               <button
                 v-if="filteredMovements.length > 0"
                 @click="exportMovementsCsv"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition"
               >
                 <Download class="h-3.5 w-3.5 text-slate-500" />
                 <span>ส่งออก CSV</span>
@@ -2472,28 +2503,28 @@ onUnmounted(() => {
       </div>
 
       <!-- ==================== TAB 3: ORDERS ==================== -->
-      <div v-if="activeTab === 'orders'" class="rounded-xl border border-slate-200 bg-white p-5">
+      <div v-if="activeTab === 'orders'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 class="text-base font-bold text-slate-900">รายการคำสั่งซื้อ ({{ filteredOrders.length }})</h2>
             <p class="text-xs text-slate-500">ตรวจสอบประวัติการสั่งซื้อ พิมพ์ใบกำกับภาษี หรือยกเลิกบิลเพื่อคืนสต็อก</p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="relative flex-1 sm:flex-none">
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div class="relative w-full sm:w-60">
               <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 v-model="orderSearchQuery"
                 type="text"
                 placeholder="ค้นหาเลขที่บิล หรือชื่อลูกค้า..."
-                class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none sm:w-60"
+                class="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
               />
             </div>
 
             <button
               v-if="filteredOrders.length > 0"
               @click="exportOrdersToCsv(filteredOrders)"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
             >
               <Download class="h-3.5 w-3.5" />
               ส่งออก CSV

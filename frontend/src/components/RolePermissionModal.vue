@@ -253,11 +253,11 @@ async function confirmDeleteUser() {
           </button>
         </div>
 
-        <div class="flex items-center gap-2 mb-2 sm:mb-0">
+        <div class="flex items-center gap-2 mb-2 sm:mb-0 w-full sm:w-auto">
           <button
             type="button"
             @click="emit('open-audit-log')"
-            class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             title="ตรวจสอบบันทึกกิจกรรมย้อนหลังของผู้ใช้งานทุกคน"
           >
             <ClipboardList class="h-3.5 w-3.5 text-slate-500" />
@@ -269,7 +269,7 @@ async function confirmDeleteUser() {
             v-if="activeTab === 'users' && currentUser?.role === 'SUPERADMIN'"
             type="button"
             @click="showCreateModal = true"
-            class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+            class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
             <Plus class="h-3.5 w-3.5" />
             เพิ่มผู้ใช้งานใหม่
