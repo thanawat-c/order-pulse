@@ -216,7 +216,6 @@ export function exportAuditLogsToCsv(logs: AuditLog[]) {
     'หมวดหมู่',
     'รหัส/เลขอ้างอิง',
     'รายละเอียดการทำงาน',
-    'IP Address',
   ]
   const rows = logs.map((l) => [
     l.created_at,
@@ -227,7 +226,6 @@ export function exportAuditLogsToCsv(logs: AuditLog[]) {
     l.entity_type,
     l.entity_id || '-',
     l.details,
-    l.ip_address || '-',
   ])
   downloadCsvFile(`orderpulse-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows)
 }

@@ -293,7 +293,6 @@ const todayLogsCount = computed(() => {
                 <th class="px-4 py-3">ผู้ดำเนินการ</th>
                 <th class="px-4 py-3">กิจกรรม</th>
                 <th class="px-4 py-3">รายละเอียด & อ้างอิง</th>
-                <th class="px-4 py-3 text-right">IP Address</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -339,11 +338,6 @@ const todayLogsCount = computed(() => {
                     </span>
                     <span class="text-xs text-slate-700">{{ log.details }}</span>
                   </div>
-                </td>
-
-                <!-- IP Address -->
-                <td class="whitespace-nowrap px-4 py-3 text-right font-mono text-[11px] text-slate-400">
-                  {{ log.ip_address || '-' }}
                 </td>
               </tr>
             </tbody>
@@ -393,10 +387,9 @@ const todayLogsCount = computed(() => {
               {{ log.details }}
             </div>
 
-            <!-- Footer: Timestamp & IP -->
-            <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-400 font-mono">
-              <span>{{ formatDate(log.created_at) }}</span>
-              <span>IP: {{ log.ip_address || '-' }}</span>
+            <!-- Footer: Timestamp -->
+            <div class="border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+              {{ formatDate(log.created_at) }}
             </div>
           </div>
         </div>
