@@ -129,6 +129,11 @@ const canExportData = computed(() => {
   return currentUser.value.permissions?.can_export_data === true
 })
 
+const canCreateOrders = computed(() => {
+  if (!currentUser.value) return false
+  return currentUser.value.role !== 'VIEWER'
+})
+
 const stats = ref<DashboardStats | null>(null)
 const products = ref<Product[]>([])
 const orders = ref<Order[]>([])
@@ -304,6 +309,10 @@ const pickerFilteredProducts = computed(() => {
 })
 
 function openCreateProductModal(rawPhrase = '') {
+  if (!canManageInventory.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์เพิ่มสินค้าใหม่ กรุณาติดต่อผู้จัดการหรือ Superadmin'
+    return
+  }
   editingProduct.value = null
   if (rawPhrase) {
     const cleaned = cleanUnmatchedKeyword(rawPhrase)
@@ -317,6 +326,10 @@ function openCreateProductModal(rawPhrase = '') {
 }
 
 function openEditProductModal(prod: Product) {
+  if (!canManageInventory.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์แก้ไขข้อมูลสินค้า กรุณาติดต่อผู้จัดการหรือ Superadmin'
+    return
+  }
   editingProduct.value = prod
   initialModalProdName.value = ''
   initialModalProdAliases.value = ''
@@ -373,6 +386,10 @@ async function handleSaveProduct(payload: any) {
 }
 
 function openRestockModal(prod: Product) {
+  if (!canManageInventory.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์รับสต็อกสินค้า กรุณาติดต่อผู้จัดการหรือ Superadmin'
+    return
+  }
   restockTargetProduct.value = prod
 }
 
@@ -562,6 +579,10 @@ const urgentActionItems = computed(() => {
 })
 
 function handleQuickRestock() {
+  if (!canManageInventory.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์รับสต็อกสินค้า กรุณาติดต่อผู้จัดการหรือ Superadmin'
+    return
+  }
   const target = products.value.find((p) => p.stock <= p.min_stock) || products.value[0]
   if (target) {
     openRestockModal(target)
@@ -635,6 +656,16 @@ async function loadAllData() {
       activeInboxId.value = firstPending.id
       rawChatInput.value = firstPending.raw_text
       sourceChannel.value = firstPending.channel
+    }
+
+    try {
+      const meRes = await api.getCurrentUser()
+      if (meRes?.user) {
+        currentUser.value = { ...meRes.user, permissions: meRes.permissions }
+        localStorage.setItem('orderpulse_user', JSON.stringify(currentUser.value))
+      }
+    } catch {
+      // silently skip if background check fails
     }
   } catch (err: any) {
     parseError.value = err.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'
@@ -801,6 +832,10 @@ function handleCancelInboxChat() {
 }
 
 async function handleReopenInboxChat() {
+  if (!canCreateOrders.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์เปิดแชทกลับมาออกบิลใหม่ (โหมดดูข้อมูลอย่างเดียว)'
+    return
+  }
   if (!activeInboxId.value) return
   try {
     await api.reopenInboxMessage(activeInboxId.value)
@@ -885,6 +920,10 @@ async function selectProductFromPicker(prod: Product) {
 }
 
 async function handleConfirmOrder() {
+  if (!canCreateOrders.value) {
+    confirmError.value = 'บทบาทของคุณไม่มีสิทธิ์ออกบิลคำสั่งซื้อ (โหมดดูข้อมูลอย่างเดียว)'
+    return
+  }
   if (!draftOrder.value || draftOrder.value.items.length === 0) return
   isConfirming.value = true
   confirmError.value = ''
@@ -927,6 +966,10 @@ async function handleConfirmOrder() {
 }
 
 function handleCancelOrder(orderId: number) {
+  if (!canCancelOrders.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์ยกเลิกบิลคำสั่งซื้อ กรุณาติดต่อผู้จัดการหรือ Superadmin'
+    return
+  }
   const targetOrd = orders.value.find((o) => o.id === orderId)
   cancelOrderReason.value = 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ'
   customCancelReason.value = ''
@@ -960,6 +1003,10 @@ function handleCancelOrder(orderId: number) {
 }
 
 async function handleConfirmPayment(orderId: number) {
+  if (!canConfirmPayment.value) {
+    errorBanner.value = 'บทบาทของคุณไม่มีสิทธิ์อนุมัติยืนยันการรับชำระเงิน กรุณาติดต่อผู้จัดการหรือ Superadmin'
+    return
+  }
   try {
     const updated = await api.updateOrderPayment(orderId, { payment_status: 'PAID' })
     await loadAllData()
@@ -1188,7 +1235,7 @@ onUnmounted(() => {
 
             <div class="py-1 space-y-0.5">
               <button
-                v-if="currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN'"
+                v-if="currentUser.role === 'SUPERADMIN'"
                 @click="showRoleModal = true"
                 class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition text-left"
               >
@@ -1197,6 +1244,7 @@ onUnmounted(() => {
               </button>
 
               <button
+                v-if="currentUser.role === 'SUPERADMIN' || currentUser.role === 'ADMIN'"
                 @click="showAuditLogModal = true"
                 class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition text-left"
               >
@@ -1728,6 +1776,7 @@ onUnmounted(() => {
                       เทียบสินค้าเดิม
                     </button>
                     <button
+                      v-if="canManageInventory"
                       @click="openCreateProductModal(draftOrder.unmatched_items[0])"
                       class="rounded bg-slate-900 px-2 py-1 font-medium text-white hover:bg-slate-800"
                     >
@@ -2003,10 +2052,12 @@ onUnmounted(() => {
                 <template v-else-if="activeInboxMessage?.status === 'CANCELLED'">
                   <button
                     @click="handleReopenInboxChat"
-                    class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800"
+                    :disabled="!canCreateOrders"
+                    :title="!canCreateOrders ? 'ไม่มีสิทธิ์เปิดแชทกลับมาออกบิลใหม่ (โหมดดูข้อมูลอย่างเดียว)' : 'เปิดแชทกลับมาออกบิลใหม่'"
+                    class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                   >
                     <RotateCcw class="h-4 w-4" />
-                    เปิดแชทกลับมาออกบิลใหม่
+                    {{ !canCreateOrders ? 'ไม่มีสิทธิ์เปิดแชทใหม่' : 'เปิดแชทกลับมาออกบิลใหม่' }}
                   </button>
 
                   <button
@@ -2022,16 +2073,18 @@ onUnmounted(() => {
                 <template v-else>
                   <button
                     @click="handleConfirmOrder"
-                    :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0"
+                    :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0 || !canCreateOrders"
                     class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                   >
                     <CheckCircle2 class="h-4 w-4" />
                     {{
-                      draftOrder.has_stock_warnings
-                        ? 'กรุณาปรับสต็อกก่อนยืนยัน'
-                        : isConfirming
-                          ? 'กำลังบันทึก...'
-                          : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
+                      !canCreateOrders
+                        ? 'ไม่มีสิทธิ์ออกบิล (โหมดดูข้อมูลอย่างเดียว)'
+                        : draftOrder.has_stock_warnings
+                          ? 'กรุณาปรับสต็อกก่อนยืนยัน'
+                          : isConfirming
+                            ? 'กำลังบันทึก...'
+                            : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
                     }}
                   </button>
 
@@ -2227,7 +2280,14 @@ onUnmounted(() => {
                   </button>
                   <button
                     @click="openEditProductModal(prod)"
-                    class="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    :disabled="!canManageInventory"
+                    :title="!canManageInventory ? 'ไม่มีสิทธิ์แก้ไขข้อมูลสินค้า (เฉพาะ Superadmin/Manager)' : 'แก้ไข'"
+                    :class="[
+                      'flex-1 inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 text-xs font-medium transition',
+                      canManageInventory
+                        ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                    ]"
                   >
                     <Pencil class="h-3 w-3 text-slate-400" />
                     แก้ไข
@@ -2294,7 +2354,14 @@ onUnmounted(() => {
                         </button>
                         <button
                           @click="openEditProductModal(prod)"
-                          class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                          :disabled="!canManageInventory"
+                          :title="!canManageInventory ? 'ไม่มีสิทธิ์แก้ไขข้อมูลสินค้า (เฉพาะ Superadmin/Manager)' : 'แก้ไข'"
+                          :class="[
+                            'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
+                            canManageInventory
+                              ? 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                          ]"
                         >
                           <Pencil class="h-3 w-3 text-slate-400" />
                           แก้ไข
@@ -2329,7 +2396,14 @@ onUnmounted(() => {
               <button
                 v-if="filteredMovements.length > 0"
                 @click="exportMovementsCsv"
-                class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition"
+                :disabled="!canExportData"
+                :title="!canExportData ? 'ไม่มีสิทธิ์ส่งออกข้อมูล' : 'ส่งออก CSV'"
+                :class="[
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-2xs transition',
+                  canExportData
+                    ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                ]"
               >
                 <Download class="h-3.5 w-3.5 text-slate-500" />
                 <span>ส่งออก CSV</span>
@@ -2814,7 +2888,7 @@ onUnmounted(() => {
               <ArrowRight class="h-3.5 w-3.5" />
             </button>
             <button
-              v-else-if="urgentActionItems.outOfStock > 0"
+              v-else-if="urgentActionItems.outOfStock > 0 && canManageInventory"
               @click="handleQuickRestock"
               class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-slate-800"
             >
@@ -2951,7 +3025,14 @@ onUnmounted(() => {
                   </span>
                   <button
                     @click="openRestockModal(prod)"
-                    class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+                    :disabled="!canManageInventory"
+                    :title="!canManageInventory ? 'ไม่มีสิทธิ์รับสต็อกสินค้า' : 'รับสต็อก'"
+                    :class="[
+                      'rounded-lg border px-2.5 py-1 text-xs font-semibold shadow-2xs transition',
+                      canManageInventory
+                        ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
+                    ]"
                   >
                     รับสต็อก
                   </button>
@@ -3149,24 +3230,42 @@ onUnmounted(() => {
                   <span>เปิดคิวแชท</span>
                 </button>
                 <button
-                  @click="openCreateProductModal()"
-                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                  @click="canManageInventory ? openCreateProductModal() : (errorBanner = 'บทบาทของคุณไม่มีสิทธิ์เพิ่มสินค้าใหม่')"
+                  :disabled="!canManageInventory"
+                  :class="[
+                    'flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center text-xs font-semibold transition',
+                    canManageInventory
+                      ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                      : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-50'
+                  ]"
                 >
-                  <Plus class="h-4 w-4 text-emerald-600" />
+                  <Plus class="h-4 w-4" :class="canManageInventory ? 'text-emerald-600' : 'text-slate-400'" />
                   <span>เพิ่มสินค้าใหม่</span>
                 </button>
                 <button
-                  @click="handleQuickRestock"
-                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                  @click="canManageInventory ? handleQuickRestock() : (errorBanner = 'บทบาทของคุณไม่มีสิทธิ์รับสต็อกเข้าคลัง')"
+                  :disabled="!canManageInventory"
+                  :class="[
+                    'flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center text-xs font-semibold transition',
+                    canManageInventory
+                      ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                      : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-50'
+                  ]"
                 >
-                  <PackagePlus class="h-4 w-4 text-amber-600" />
+                  <PackagePlus class="h-4 w-4" :class="canManageInventory ? 'text-amber-600' : 'text-slate-400'" />
                   <span>รับสต็อกเข้าคลัง</span>
                 </button>
                 <button
-                  @click="exportOrdersToCsv(orders)"
-                  class="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 text-center text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300"
+                  @click="canExportData ? exportOrdersToCsv(orders) : (errorBanner = 'บทบาทของคุณไม่มีสิทธิ์ส่งออกข้อมูล')"
+                  :disabled="!canExportData"
+                  :class="[
+                    'flex flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center text-xs font-semibold transition',
+                    canExportData
+                      ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                      : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 opacity-50'
+                  ]"
                 >
-                  <Download class="h-4 w-4 text-purple-600" />
+                  <Download class="h-4 w-4" :class="canExportData ? 'text-slate-600' : 'text-slate-400'" />
                   <span>ส่งออก CSV</span>
                 </button>
               </div>

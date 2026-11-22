@@ -86,20 +86,20 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.POST("/products", middleware.RequirePermission(handler.OrderService(), "manage_inventory"), handler.CreateProduct)
 			protected.PUT("/products/:id", middleware.RequirePermission(handler.OrderService(), "manage_inventory"), handler.UpdateProduct)
 			protected.PATCH("/products/:id/stock", middleware.RequirePermission(handler.OrderService(), "manage_inventory"), handler.AdjustProductStock)
-			protected.POST("/products/reset-demo", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.ResetDemoData)
+			protected.POST("/products/reset-demo", middleware.RequireRole("SUPERADMIN"), handler.ResetDemoData)
 
 			protected.POST("/orders/parse", handler.ParseChatOrder)
-			protected.POST("/orders/confirm", handler.ConfirmOrder)
+			protected.POST("/orders/confirm", middleware.RequireRole("SUPERADMIN", "ADMIN", "STAFF"), handler.ConfirmOrder)
 			protected.GET("/orders", handler.GetOrders)
 			protected.GET("/orders/:id", handler.GetOrderByID)
 			protected.POST("/orders/:id/cancel", middleware.RequirePermission(handler.OrderService(), "cancel_orders"), handler.CancelOrder)
 			protected.PATCH("/orders/:id/payment", middleware.RequirePermission(handler.OrderService(), "confirm_payment"), handler.UpdateOrderPayment)
 
 			protected.GET("/inbox", handler.GetInboxMessages)
-			protected.PUT("/inbox/:id", handler.UpdateInboxMessage)
-			protected.POST("/inbox/:id/cancel", handler.CancelInboxMessage)
-			protected.POST("/inbox/:id/reopen", handler.ReopenInboxMessage)
-			protected.POST("/inbox/:id/notify-draft", handler.NotifyDraftToCustomerLine)
+			protected.PUT("/inbox/:id", middleware.RequireRole("SUPERADMIN", "ADMIN", "STAFF"), handler.UpdateInboxMessage)
+			protected.POST("/inbox/:id/cancel", middleware.RequireRole("SUPERADMIN", "ADMIN", "STAFF"), handler.CancelInboxMessage)
+			protected.POST("/inbox/:id/reopen", middleware.RequireRole("SUPERADMIN", "ADMIN", "STAFF"), handler.ReopenInboxMessage)
+			protected.POST("/inbox/:id/notify-draft", middleware.RequireRole("SUPERADMIN", "ADMIN", "STAFF"), handler.NotifyDraftToCustomerLine)
 
 			// Granular Role & Permission Management
 			protected.GET("/permissions", handler.GetRolePermissions)
@@ -109,8 +109,8 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 			protected.PATCH("/users/:id/role", middleware.RequireRole("SUPERADMIN"), handler.UpdateUserRole)
 			protected.DELETE("/users/:id", middleware.RequireRole("SUPERADMIN"), handler.DeleteUser)
 
-			// Activity & Audit Trail Log
-			protected.GET("/audit-logs", handler.GetAuditLogs)
+			// Activity & Audit Trail Log (Restricted to Superadmin and Manager/Admin)
+			protected.GET("/audit-logs", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.GetAuditLogs)
 		}
 	}
 

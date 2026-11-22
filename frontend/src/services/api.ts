@@ -81,6 +81,10 @@ export const api = {
     clearStoredAuth()
   },
 
+  async getCurrentUser(): Promise<{ user: AuthUser; permissions?: RolePermission }> {
+    return request<{ user: AuthUser; permissions?: RolePermission }>('/auth/me')
+  },
+
   async getStats(): Promise<DashboardStats> {
     const res = await request<DashboardStats>('/stats')
     return {

@@ -83,7 +83,7 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 			}
 		}
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-			"error": "เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่ดำเนินการนี้ได้",
+			"error": fmt.Sprintf("บทบาทของคุณ (%s) ไม่มีสิทธิ์ดำเนินการนี้ กรุณาติดต่อผู้จัดการหรือ Superadmin", userRole),
 			"code":  "FORBIDDEN",
 		})
 	}
