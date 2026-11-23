@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import {
   X,
   Search,
   Download,
   RotateCcw,
-  ShieldAlert,
   User,
   Package,
   ShoppingCart,
-  CreditCard,
   KeyRound,
   MessageSquare,
   FileText,
@@ -167,8 +165,7 @@ const todayLogsCount = computed(() => {
     <div
       class="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
     >
-      <!-- Modal Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4 bg-white">
+            <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4 bg-white">
         <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div class="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
             <FileText class="h-4 w-4 sm:h-5 sm:w-5" />
@@ -190,8 +187,7 @@ const todayLogsCount = computed(() => {
         </button>
       </div>
 
-      <!-- Quick Metrics Ribbon (Responsive Stack on Mobile, 3 Cols on Desktop) -->
-      <div class="grid grid-cols-1 divide-y sm:divide-y-0 sm:grid-cols-3 sm:divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/70 px-4 py-2 sm:px-6 sm:py-3 text-xs">
+            <div class="grid grid-cols-1 divide-y sm:divide-y-0 sm:grid-cols-3 sm:divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/70 px-4 py-2 sm:px-6 sm:py-3 text-xs">
         <div class="py-1 sm:py-0 flex items-center justify-between sm:justify-start">
           <span class="text-slate-500">กิจกรรมทั้งหมด:</span>
           <span class="ml-1.5 font-bold tabular-nums text-slate-900">{{ totalCount }} รายการ</span>
@@ -206,11 +202,9 @@ const todayLogsCount = computed(() => {
         </div>
       </div>
 
-      <!-- Search & Filters Toolbar -->
-      <div class="border-b border-slate-100 p-4 space-y-3 bg-white">
+            <div class="border-b border-slate-100 p-4 space-y-3 bg-white">
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <!-- Search Box -->
-          <div class="relative flex-1">
+                    <div class="relative flex-1">
             <Search class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               v-model="searchQuery"
@@ -221,8 +215,7 @@ const todayLogsCount = computed(() => {
             />
           </div>
 
-          <!-- Action Buttons -->
-          <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2">
             <button
               type="button"
               @click="loadAuditLogs"
@@ -246,8 +239,7 @@ const todayLogsCount = computed(() => {
           </div>
         </div>
 
-        <!-- Filter Pills (Horizontal scrollable on mobile) -->
-        <div class="flex items-center gap-1.5 pt-1 overflow-x-auto pb-1">
+                <div class="flex items-center gap-1.5 pt-1 overflow-x-auto pb-1">
           <button
             v-for="cat in filterCategories"
             :key="cat.key"
@@ -266,16 +258,13 @@ const todayLogsCount = computed(() => {
         </div>
       </div>
 
-      <!-- Main Logs List / Table -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/50">
-        <!-- Loading State -->
-        <div v-if="isLoading && logs.length === 0" class="flex flex-col items-center justify-center py-16 text-slate-400">
+            <div class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/50">
+                <div v-if="isLoading && logs.length === 0" class="flex flex-col items-center justify-center py-16 text-slate-400">
           <div class="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900"></div>
           <span class="mt-3 text-xs">กำลังโหลดบันทึกกิจกรรม...</span>
         </div>
 
-        <!-- Empty State -->
-        <div
+                <div
           v-else-if="logs.length === 0"
           class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-16 text-center text-slate-400"
         >
@@ -284,8 +273,7 @@ const todayLogsCount = computed(() => {
           <p class="mt-1 text-xs text-slate-400">เมื่อมีพนักงานออกบิล รับสต็อก หรือปรับสิทธิ์ ข้อมูลจะถูกบันทึกที่นี่อัตโนมัติ</p>
         </div>
 
-        <!-- Desktop Table View (>= 768px) -->
-        <div v-else class="hidden md:block overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+                <div v-else class="hidden md:block overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-slate-100 bg-slate-50/80 font-semibold text-slate-600">
               <tr>
@@ -297,13 +285,11 @@ const todayLogsCount = computed(() => {
             </thead>
             <tbody class="divide-y divide-slate-100">
               <tr v-for="log in logs" :key="log.id" class="hover:bg-slate-50/70 transition">
-                <!-- Timestamp -->
-                <td class="whitespace-nowrap px-4 py-3 text-slate-500 tabular-nums font-mono text-[11px]">
+                                <td class="whitespace-nowrap px-4 py-3 text-slate-500 tabular-nums font-mono text-[11px]">
                   {{ formatDate(log.created_at) }}
                 </td>
 
-                <!-- User -->
-                <td class="px-4 py-3">
+                                <td class="px-4 py-3">
                   <div class="flex items-center gap-2">
                     <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-white">
                       {{ (log.user_name || 'U').slice(0, 1).toUpperCase() }}
@@ -318,8 +304,7 @@ const todayLogsCount = computed(() => {
                   </div>
                 </td>
 
-                <!-- Action Badge -->
-                <td class="whitespace-nowrap px-4 py-3">
+                                <td class="whitespace-nowrap px-4 py-3">
                   <span
                     :class="[
                       'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
@@ -330,8 +315,7 @@ const todayLogsCount = computed(() => {
                   </span>
                 </td>
 
-                <!-- Details & Entity Reference -->
-                <td class="px-4 py-3 text-slate-700 leading-relaxed">
+                                <td class="px-4 py-3 text-slate-700 leading-relaxed">
                   <div class="flex items-baseline gap-2 flex-wrap">
                     <span v-if="log.entity_id" class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-800 font-semibold">
                       {{ log.entity_id }}
@@ -344,15 +328,13 @@ const todayLogsCount = computed(() => {
           </table>
         </div>
 
-        <!-- Mobile Card View (< 768px) -->
-        <div class="space-y-3 md:hidden">
+                <div class="space-y-3 md:hidden">
           <div
             v-for="log in logs"
             :key="'m-log-' + log.id"
             class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5 shadow-2xs text-xs"
           >
-            <!-- Card Header: User & Timestamp -->
-            <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-start justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-bold text-white">
                   {{ (log.user_name || 'U').slice(0, 1).toUpperCase() }}
@@ -367,8 +349,7 @@ const todayLogsCount = computed(() => {
               </span>
             </div>
 
-            <!-- Action & Reference -->
-            <div class="flex items-center gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 flex-wrap">
               <span
                 :class="[
                   'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium',
@@ -382,21 +363,18 @@ const todayLogsCount = computed(() => {
               </span>
             </div>
 
-            <!-- Details -->
-            <div class="border-t border-slate-100 pt-2 text-slate-700 leading-relaxed text-xs">
+                        <div class="border-t border-slate-100 pt-2 text-slate-700 leading-relaxed text-xs">
               {{ log.details }}
             </div>
 
-            <!-- Footer: Timestamp -->
-            <div class="border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+                        <div class="border-t border-slate-100 pt-2 text-[11px] text-slate-400">
               {{ formatDate(log.created_at) }}
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Modal Footer -->
-      <div class="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-3 sm:px-6">
+            <div class="flex items-center justify-between border-t border-slate-100 bg-white px-4 py-3 sm:px-6">
         <span class="text-xs text-slate-500">
           แสดง {{ logs.length }} จาก {{ totalCount }} รายการ
         </span>

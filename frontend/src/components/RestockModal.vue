@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { X, PackagePlus, FileText, Truck, ShieldCheck, Hash, DollarSign } from 'lucide-vue-next'
+import { X, PackagePlus, FileText, Truck, ShieldCheck, Hash } from 'lucide-vue-next'
 import type { Product, RestockInput, AuthUser } from '../types/order'
 
 const props = defineProps<{
@@ -80,8 +80,7 @@ function handleSubmit() {
     @click.self="emit('close')"
   >
     <div class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-6 sm:py-4">
+            <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-6 sm:py-4">
         <div class="flex items-center gap-3">
           <div class="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
             <PackagePlus class="h-4 w-4 sm:h-5 sm:w-5" />
@@ -99,10 +98,8 @@ function handleSubmit() {
         </button>
       </div>
 
-      <!-- Body -->
-      <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-        <!-- Product Summary Header -->
-        <div class="rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+            <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                <div class="rounded-xl border border-blue-100 bg-blue-50/40 p-4">
           <div class="flex items-center justify-between">
             <span class="rounded bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
               {{ product.sku }}
@@ -123,8 +120,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Quantity & Cost Price -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-700">
               จำนวนรับเข้า ({{ product.unit }}) <span class="text-rose-500">*</span>
@@ -136,8 +132,7 @@ function handleSubmit() {
               required
               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
             />
-            <!-- Quick Chips -->
-            <div class="mt-1.5 flex gap-1">
+                        <div class="mt-1.5 flex gap-1">
               <button
                 v-for="preset in [10, 20, 50, 100]"
                 :key="preset"
@@ -168,16 +163,14 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Total Cost Banner -->
-        <div class="flex items-center justify-between rounded-lg bg-slate-900 px-4 py-2.5 text-xs text-white">
+                <div class="flex items-center justify-between rounded-lg bg-slate-900 px-4 py-2.5 text-xs text-white">
           <span class="text-slate-300">มูลค่าสินค้ารับเข้าทั้งหมด:</span>
           <span class="text-sm font-bold tabular-nums text-emerald-400">
             ฿{{ formatCurrency(totalCost) }}
           </span>
         </div>
 
-        <!-- Vendor & PO Reference -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
               <Truck class="h-3 w-3 text-slate-400" />
@@ -205,8 +198,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Batch & Inspector -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
               <Hash class="h-3 w-3 text-slate-400" />
@@ -234,8 +226,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Reason / Remark -->
-        <div>
+                <div>
           <label class="mb-1 block text-xs font-semibold text-slate-700">
             หมายเหตุการรับเข้า
           </label>
@@ -247,8 +238,7 @@ function handleSubmit() {
           />
         </div>
 
-        <!-- Actions -->
-        <div class="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                <div class="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
           <button
             type="button"
             @click="emit('close')"

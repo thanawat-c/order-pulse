@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { ChevronDown, Check, Search, X } from 'lucide-vue-next'
+import { ChevronDown, Check, Search } from 'lucide-vue-next'
 
 export interface SelectOption {
   value: string | number
@@ -91,8 +91,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="containerRef" class="relative w-full">
-    <!-- Trigger Button -->
-    <button
+        <button
       type="button"
       @click="toggleDropdown"
       :disabled="disabled"
@@ -124,13 +123,11 @@ onUnmounted(() => {
       />
     </button>
 
-    <!-- Floating Dropdown Popover -->
-    <div
+        <div
       v-if="isOpen"
       class="absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl animate-in fade-in zoom-in-95 duration-100"
     >
-      <!-- Optional Search Bar -->
-      <div v-if="searchable" class="border-b border-slate-100 p-2">
+            <div v-if="searchable" class="border-b border-slate-100 p-2">
         <div class="relative">
           <Search class="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
           <input
@@ -143,8 +140,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Options List -->
-      <div class="max-h-52 overflow-y-auto p-1 space-y-0.5">
+            <div class="max-h-52 overflow-y-auto p-1 space-y-0.5">
         <div
           v-if="filteredOptions.length === 0"
           class="px-3 py-3 text-center text-xs text-slate-400"

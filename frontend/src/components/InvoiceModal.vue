@@ -63,8 +63,7 @@ function printInvoice() {
       id="printable-invoice"
       class="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
     >
-      <!-- Top Header: Title on Left, Close (X) pinned on Top-Right -->
-      <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+            <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-base font-bold text-slate-900 sm:text-lg">
@@ -124,10 +123,8 @@ function printInvoice() {
         </button>
       </div>
 
-      <!-- Scrollable Body -->
-      <div class="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-        <!-- Customer Info -->
-        <div class="mb-5 grid grid-cols-1 gap-4 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-2">
+            <div class="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+                <div class="mb-5 grid grid-cols-1 gap-4 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-2">
           <div class="space-y-1">
             <div class="text-slate-400">ลูกค้า</div>
             <div class="text-sm font-semibold text-slate-900">{{ order.customer_name }}</div>
@@ -142,8 +139,7 @@ function printInvoice() {
           </div>
         </div>
 
-        <!-- Items List -->
-        <div class="mb-5 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                <div class="mb-5 divide-y divide-slate-100 rounded-xl border border-slate-200">
           <div
             v-for="(item, idx) in order.items"
             :key="item.id"
@@ -165,8 +161,7 @@ function printInvoice() {
           </div>
         </div>
 
-        <!-- Totals -->
-        <div class="ml-auto max-w-xs space-y-1.5 text-xs sm:text-sm">
+                <div class="ml-auto max-w-xs space-y-1.5 text-xs sm:text-sm">
           <div class="flex justify-between text-slate-500">
             <span>ยอดก่อนภาษี</span>
             <span class="tabular-nums text-slate-800">฿{{ formatCurrency(order.sub_total) }}</span>
@@ -182,8 +177,7 @@ function printInvoice() {
         </div>
       </div>
 
-      <!-- Bottom Action Footer -->
-      <div class="no-print flex flex-col gap-2.5 border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div class="no-print flex flex-col gap-2.5 border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div class="flex flex-wrap items-center gap-2">
           <button
             v-if="order.status !== 'CANCELLED' && order.payment_status !== 'PAID'"

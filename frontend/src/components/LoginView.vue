@@ -37,8 +37,7 @@ async function handleSubmit() {
 <template>
   <div class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
     <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
-      <!-- Brand Header -->
-      <div class="mb-7 text-center">
+            <div class="mb-7 text-center">
         <div class="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
           <PackageCheck class="h-6 w-6" />
         </div>
@@ -47,8 +46,7 @@ async function handleSubmit() {
       </div>
 
       <form @submit.prevent="handleSubmit" class="space-y-4">
-        <!-- Work Email -->
-        <div>
+                <div>
           <label class="mb-1.5 block text-xs font-semibold text-slate-700">อีเมลผู้ใช้งาน</label>
           <div class="relative">
             <Mail class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -63,8 +61,7 @@ async function handleSubmit() {
           </div>
         </div>
 
-        <!-- Password -->
-        <div>
+                <div>
           <label class="mb-1.5 block text-xs font-semibold text-slate-700">รหัสผ่าน</label>
           <div class="relative">
             <Lock class="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -88,13 +85,11 @@ async function handleSubmit() {
           </div>
         </div>
 
-        <!-- Error Message -->
-        <div v-if="errorMsg" class="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                <div v-if="errorMsg" class="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
           {{ errorMsg }}
         </div>
 
-        <!-- Submit Button -->
-        <button
+                <button
           type="submit"
           :disabled="isLoading"
           class="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
@@ -109,8 +104,7 @@ async function handleSubmit() {
         </button>
       </form>
 
-      <!-- System Notice -->
-      <div class="mt-6 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-400">
+            <div class="mt-6 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-400">
         <Shield class="h-3 w-3" />
         <span>ระบบสำหรับเจ้าหน้าที่และพนักงานภายในบริษัทเท่านั้น</span>
       </div>

@@ -25,16 +25,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Settings,
   Users,
   ArrowRight,
   CircleDollarSign,
   Wallet,
-  CreditCard,
   Boxes,
   Flame,
   TrendingUp,
-  Zap,
   FileText,
   ClipboardList,
 } from 'lucide-vue-next'
@@ -63,7 +60,6 @@ import RolePermissionModal from './components/RolePermissionModal.vue'
 import AuditLogModal from './components/AuditLogModal.vue'
 import CustomSelect, { type SelectOption } from './components/ui/CustomSelect.vue'
 import ConfirmDialog from './components/ui/ConfirmDialog.vue'
-import { ShieldCheck, UserCheck } from 'lucide-vue-next'
 
 const cancelReasonOptions: SelectOption[] = [
   { value: 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ', label: 'ลูกค้าร้องขอยกเลิกคำสั่งซื้อ' },
@@ -149,7 +145,6 @@ const selectedCategory = ref('ALL')
 const orderSearchQuery = ref('')
 const orderStatusFilter = ref<'ALL' | 'CONFIRMED' | 'CANCELLED'>('ALL')
 
-// Modal states for Restocking and Product Create/Edit
 const restockTargetProduct = ref<Product | null>(null)
 const isSubmittingRestock = ref(false)
 
@@ -180,7 +175,6 @@ watch(successBanner, (val) => {
   }
 })
 
-// Confirmation dialog state for destructive actions
 const cancelOrderReason = ref('ลูกค้าร้องขอยกเลิกคำสั่งซื้อ')
 const customCancelReason = ref('')
 const confirmDialog = ref<{
@@ -267,12 +261,10 @@ const filteredMovements = computed(() => {
   const filter = movementTypeFilter.value
 
   return list.filter((m) => {
-    // Type Filter
     if (filter === 'OUT' && m.change_qty >= 0) return false
     if (filter === 'IN' && (m.change_qty <= 0 || m.doc_type === 'RESTOCK_REVERSAL' || m.reason.includes('คืนสต็อก'))) return false
     if (filter === 'RESTORE' && !(m.doc_type === 'RESTOCK_REVERSAL' || m.reason.includes('คืนสต็อก') || m.reason.includes('ยกเลิก'))) return false
 
-    // Search Query
     if (!q) return true
     return (
       m.product_name.toLowerCase().includes(q) ||
@@ -628,7 +620,6 @@ async function handleCopyDraftForLine() {
       }, 2000)
       return
     } catch {
-      // Fallback to clipboard copy
     }
   }
   await navigator.clipboard.writeText(buildLineDraftSummary(draftOrder.value))
@@ -665,7 +656,6 @@ async function loadAllData() {
         localStorage.setItem('orderpulse_user', JSON.stringify(currentUser.value))
       }
     } catch {
-      // silently skip if background check fails
     }
   } catch (err: any) {
     parseError.value = err.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'
@@ -700,7 +690,6 @@ async function handleSendFollowUp() {
       const idx = inboxMessages.value.findIndex((m) => m.id === activeInboxId.value)
       if (idx !== -1) inboxMessages.value[idx] = updated
     } catch {
-      // ignore if demo message not found
     }
   }
   await handleParseChat()
@@ -714,7 +703,6 @@ async function saveEditedRawChat() {
       const idx = inboxMessages.value.findIndex((m) => m.id === activeInboxId.value)
       if (idx !== -1) inboxMessages.value[idx] = updated
     } catch {
-      // ignore if demo message not found
     }
   }
   await handleParseChat()
@@ -862,7 +850,6 @@ function openProcessedChatOrder() {
 async function selectProductFromPicker(prod: Product) {
   if (!draftOrder.value) return
 
-  // Case 1: Admin clicked "เทียบสินค้าเดิม" on an unmatched phrase -> save alias to product & re-parse in the SAME order!
   if (mappingUnmatchedText.value) {
     const rawPhrase = mappingUnmatchedText.value
     const keyword = cleanUnmatchedKeyword(rawPhrase) || rawPhrase.trim()
@@ -890,12 +877,10 @@ async function selectProductFromPicker(prod: Product) {
         successBanner.value = `ผูกคำค้น "${keyword}" เข้ากับ "${prod.name}" ในบิลนี้เรียบร้อยแล้ว`
         return
       } catch {
-        // Fallback to manual add in current order if update fails
       }
     }
   }
 
-  // Case 2: Normal "+ เพิ่มสินค้า" into current order
   const existing = draftOrder.value.items.find((i) => i.matched_product.id === prod.id)
   if (existing) {
     existing.requested_qty += 1
@@ -1039,7 +1024,6 @@ async function pollLiveInbox() {
     const prevTopId = inboxMessages.value[0]?.id
     const newTop = latest[0]
 
-    // 1. Check if a brand-new message arrived from LINE Webhook
     if (newTop && prevTopId !== undefined && newTop.id !== prevTopId) {
       inboxMessages.value = latest
       selectInboxMessage(newTop)
@@ -1047,7 +1031,6 @@ async function pollLiveInbox() {
       return
     }
 
-    // 2. Check if the currently active chat had follow-up LINE text appended or was cancelled by the customer on LINE
     if (activeInboxId.value) {
       const updatedActive = latest.find((m) => m.id === activeInboxId.value)
       const currentActive = inboxMessages.value.find((m) => m.id === activeInboxId.value)
@@ -1082,7 +1065,6 @@ async function pollLiveInbox() {
 
     inboxMessages.value = latest
 
-    // 3. Also check if any order had a slip uploaded via LINE
     const latestOrders = await api.getOrders()
     for (const newOrd of latestOrders) {
       const prevOrd = orders.value.find((o) => o.id === newOrd.id)
@@ -1094,7 +1076,6 @@ async function pollLiveInbox() {
     }
     orders.value = latestOrders
   } catch {
-    // ignore transient poll errors
   }
 }
 
@@ -1118,8 +1099,7 @@ onUnmounted(() => {
   <LoginView v-if="!currentUser" @login-success="handleLoginSuccess" />
 
   <div v-else class="min-h-screen bg-slate-100 text-slate-900">
-    <!-- Top App Bar (Clean Enterprise B2B Header, 100% Responsive) -->
-    <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
+        <header class="sticky top-0 z-30 border-b border-slate-200 bg-white">
       <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex items-center gap-6">
           <div class="flex items-center gap-2.5">
@@ -1129,8 +1109,7 @@ onUnmounted(() => {
             <span class="text-base font-bold tracking-tight text-slate-900">OrderPulse</span>
           </div>
 
-          <!-- Desktop Navigation -->
-          <nav class="hidden items-center gap-1 md:flex">
+                    <nav class="hidden items-center gap-1 md:flex">
             <button
               @click="activeTab = 'workbench'"
               :class="[
@@ -1197,8 +1176,7 @@ onUnmounted(() => {
           </nav>
         </div>
 
-        <!-- User Profile Dropdown Menu (Clean Enterprise Style) -->
-        <div class="relative">
+                <div class="relative">
           <button
             @click="userMenuOpen = !userMenuOpen"
             class="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-2 pr-2.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 focus:outline-none"
@@ -1222,8 +1200,7 @@ onUnmounted(() => {
             <ChevronDown class="h-3.5 w-3.5 text-slate-400 transition-transform" :class="{ 'rotate-180': userMenuOpen }" />
           </button>
 
-          <!-- Dropdown Popover -->
-          <div
+                    <div
             v-if="userMenuOpen"
             class="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50 animate-in fade-in zoom-in-95 duration-100"
             @click="userMenuOpen = false"
@@ -1264,8 +1241,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Mobile Navigation Strip (< 768px) -->
-      <nav class="grid grid-cols-4 border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
+            <nav class="grid grid-cols-4 border-t border-slate-100 bg-white px-2 py-1.5 md:hidden">
         <button
           @click="activeTab = 'workbench'"
           :class="[
@@ -1316,8 +1292,7 @@ onUnmounted(() => {
     </header>
 
     <main class="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-      <!-- Notification Banners -->
-      <div
+            <div
         v-if="successBanner"
         class="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800"
       >
@@ -1343,10 +1318,8 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- ==================== TAB 1: 3-PANE CHAT COMMERCE DESK ==================== -->
-      <div v-if="activeTab === 'workbench'" class="space-y-3">
-        <!-- Mobile / Tablet Pane Switcher (< 1024px) -->
-        <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
+            <div v-if="activeTab === 'workbench'" class="space-y-3">
+                <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 lg:hidden">
           <button
             @click="mobilePane = 'inbox'"
             :class="[
@@ -1379,8 +1352,7 @@ onUnmounted(() => {
         <div
           class="grid min-h-[calc(100vh-8.5rem)] grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:grid-cols-12"
         >
-        <!-- PANE 1 (Left 3 cols): Customer Chat List -->
-        <aside
+                <aside
           :class="[
             'flex-col border-slate-200 bg-white lg:col-span-3 lg:flex lg:border-r',
             mobilePane === 'inbox' ? 'flex' : 'hidden',
@@ -1400,8 +1372,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Clean Inbox List -->
-          <div class="flex-1 divide-y divide-slate-100 overflow-y-auto">
+                    <div class="flex-1 divide-y divide-slate-100 overflow-y-auto">
             <button
               v-for="msg in inboxMessages"
               :key="msg.id"
@@ -1446,15 +1417,13 @@ onUnmounted(() => {
           </div>
         </aside>
 
-        <!-- PANE 2 (Center 4 cols): Chat Conversation Stream -->
-        <section
+                <section
           :class="[
             'flex-col border-slate-200 bg-slate-50/70 lg:col-span-4 lg:flex lg:border-r',
             mobilePane === 'chat' ? 'flex' : 'hidden',
           ]"
         >
-          <!-- Chat Room Header -->
-          <div class="flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4">
+                    <div class="flex h-12 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4">
             <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <button
                 @click="mobilePane = 'inbox'"
@@ -1499,8 +1468,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Chat Bubble Area -->
-          <div class="flex-1 space-y-4 overflow-y-auto p-4">
+                    <div class="flex-1 space-y-4 overflow-y-auto p-4">
             <div class="flex items-start gap-2.5">
               <div
                 class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-700"
@@ -1512,8 +1480,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Status Pill in Chat -->
-            <div v-if="activeInboxMessage?.status === 'PROCESSED'" class="flex justify-center">
+                        <div v-if="activeInboxMessage?.status === 'PROCESSED'" class="flex justify-center">
               <div class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-800">
                 <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
                 ออกใบสั่งซื้อสำเร็จ: {{ activeInboxMessage.order_number }}
@@ -1537,8 +1504,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Bottom Chat Input Bar -->
-          <form @submit.prevent="handleSendFollowUp" class="border-t border-slate-200 bg-white p-3">
+                    <form @submit.prevent="handleSendFollowUp" class="border-t border-slate-200 bg-white p-3">
             <div class="flex items-center gap-2">
               <input
                 v-model="followUpText"
@@ -1558,15 +1524,13 @@ onUnmounted(() => {
           </form>
         </section>
 
-        <!-- PANE 3 (Right 5 cols): Clean Order Sheet -->
-        <section
+                <section
           :class="[
             'flex-col bg-white lg:col-span-5 lg:flex',
             mobilePane === 'order' ? 'flex' : 'hidden',
           ]"
         >
-          <!-- Order Sheet Header -->
-          <div class="flex h-12 items-center justify-between border-b border-slate-100 px-3 sm:px-5">
+                    <div class="flex h-12 items-center justify-between border-b border-slate-100 px-3 sm:px-5">
             <div class="flex items-center gap-1.5 sm:gap-2">
               <button
                 @click="mobilePane = 'chat'"
@@ -1619,8 +1583,7 @@ onUnmounted(() => {
 
           <div v-if="draftOrder" class="flex flex-1 flex-col justify-between p-5">
             <div class="space-y-5">
-              <!-- 1. Customer Summary Card -->
-              <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1649,8 +1612,7 @@ onUnmounted(() => {
                   </button>
                 </div>
 
-                <!-- Collapsible Customer Edit Form -->
-                <div v-if="isEditingCustomer" class="mt-3 grid grid-cols-1 gap-2.5 border-t border-slate-200 pt-3 sm:grid-cols-2">
+                                <div v-if="isEditingCustomer" class="mt-3 grid grid-cols-1 gap-2.5 border-t border-slate-200 pt-3 sm:grid-cols-2">
                   <div>
                     <label class="text-xs font-medium text-slate-600">ผู้ติดต่อ</label>
                     <input
@@ -1694,8 +1656,7 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- 2. Receipt Line Items -->
-              <div>
+                            <div>
                 <div class="mb-2.5 flex items-center justify-between">
                   <span class="text-sm font-semibold text-slate-800">
                     รายการสินค้า ({{ draftOrder.items.length }})
@@ -1710,8 +1671,7 @@ onUnmounted(() => {
                   </button>
                 </div>
 
-                <!-- Custom Searchable Product Picker Card (Only in PENDING) -->
-                <div
+                                <div
                   v-if="activeInboxMessage?.status === 'PENDING' && showAddItemPicker"
                   class="mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
                 >
@@ -1760,8 +1720,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <!-- Unmatched Items Banner (Only in PENDING) -->
-                <div
+                                <div
                   v-if="activeInboxMessage?.status === 'PENDING' && draftOrder.unmatched_items && draftOrder.unmatched_items.length > 0"
                   class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs"
                 >
@@ -1832,8 +1791,7 @@ onUnmounted(() => {
                             }}
                           </span>
 
-                          <!-- Inline resolution action (only in PENDING state) -->
-                          <template v-if="activeInboxMessage?.status === 'PENDING'">
+                                                    <template v-if="activeInboxMessage?.status === 'PENDING'">
                             <button
                               v-if="item.stock_status !== 'IN_STOCK' && item.available_stock > 0"
                               @click="adjustQtyToAvailable(item)"
@@ -1861,10 +1819,8 @@ onUnmounted(() => {
                         </div>
                       </div>
 
-                      <!-- Stepper / Readonly Qty + Line Total -->
-                      <div class="flex shrink-0 items-center gap-2">
-                        <!-- PENDING: Interactive Stepper -->
-                        <div v-if="activeInboxMessage?.status === 'PENDING'" class="flex items-center rounded-lg border border-slate-200 bg-white">
+                                            <div class="flex shrink-0 items-center gap-2">
+                                                <div v-if="activeInboxMessage?.status === 'PENDING'" class="flex items-center rounded-lg border border-slate-200 bg-white">
                           <button
                             @click="stepItemQty(item, -1)"
                             class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
@@ -1882,8 +1838,7 @@ onUnmounted(() => {
                           </button>
                         </div>
 
-                        <!-- PROCESSED / CANCELLED: Read-only Quantity Pill -->
-                        <div v-else class="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700">
+                                                <div v-else class="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-700">
                           x {{ item.requested_qty }} {{ item.matched_product.unit }}
                         </div>
 
@@ -1891,8 +1846,7 @@ onUnmounted(() => {
                           ฿{{ formatCurrency(item.line_total) }}
                         </div>
 
-                        <!-- Trash button only in PENDING -->
-                        <button
+                                                <button
                           v-if="activeInboxMessage?.status === 'PENDING'"
                           @click="removeDraftItem(idx)"
                           class="text-slate-300 hover:text-rose-600"
@@ -1907,10 +1861,8 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- 3. Bottom Totals & Primary Actions -->
-            <div class="mt-6 border-t border-slate-100 pt-4">
-              <!-- Payment Terms Selector (for PENDING orders) -->
-              <div v-if="activeInboxMessage?.status === 'PENDING'" class="mb-3 flex items-center justify-between gap-2 text-xs">
+                        <div class="mt-6 border-t border-slate-100 pt-4">
+                            <div v-if="activeInboxMessage?.status === 'PENDING'" class="mb-3 flex items-center justify-between gap-2 text-xs">
                 <span class="font-medium text-slate-600">การชำระเงิน:</span>
                 <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                   <button
@@ -1952,8 +1904,7 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Payment Status Card (when chat is already PROCESSED into an Order) -->
-              <div
+                            <div
                 v-if="activeInboxMessage?.status === 'PROCESSED' && activeProcessedOrder"
                 class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs"
               >
@@ -2014,10 +1965,8 @@ onUnmounted(() => {
                 {{ confirmError }}
               </div>
 
-              <!-- Action Buttons with Equal Heights (h-10), Unified Typography & Grid Symmetry -->
-              <div class="mt-4 space-y-2">
-                <!-- Case 1: PROCESSED (Confirmed Order) -->
-                <template v-if="activeInboxMessage?.status === 'PROCESSED'">
+                            <div class="mt-4 space-y-2">
+                                <template v-if="activeInboxMessage?.status === 'PROCESSED'">
                   <button
                     @click="openProcessedChatOrder"
                     class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800"
@@ -2048,8 +1997,7 @@ onUnmounted(() => {
                   </div>
                 </template>
 
-                <!-- Case 2: CANCELLED (Closed / Cancelled Chat) -->
-                <template v-else-if="activeInboxMessage?.status === 'CANCELLED'">
+                                <template v-else-if="activeInboxMessage?.status === 'CANCELLED'">
                   <button
                     @click="handleReopenInboxChat"
                     :disabled="!canCreateOrders"
@@ -2069,8 +2017,7 @@ onUnmounted(() => {
                   </button>
                 </template>
 
-                <!-- Case 3: PENDING (Draft Order) -->
-                <template v-else>
+                                <template v-else>
                   <button
                     @click="handleConfirmOrder"
                     :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0 || !canCreateOrders"
@@ -2115,10 +2062,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- ==================== TAB 2: INVENTORY (WITH SUB-TAB SWITCHER) ==================== -->
-      <div v-if="activeTab === 'inventory'" class="space-y-4">
-        <!-- Segmented Sub-Tab Toggle (Products vs Stock Ledger) -->
-        <div class="flex items-center justify-between">
+            <div v-if="activeTab === 'inventory'" class="space-y-4">
+                <div class="flex items-center justify-between">
           <div class="inline-flex w-full sm:w-auto rounded-lg border border-slate-200 bg-white p-1">
             <button
               @click="inventorySubTab = 'products'"
@@ -2147,8 +2092,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- SUB-TAB A: PRODUCT CATALOG -->
-        <div v-if="inventorySubTab === 'products'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                <div v-if="inventorySubTab === 'products'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-base font-bold text-slate-900">รายการสินค้าในคลัง</h2>
@@ -2224,15 +2168,13 @@ onUnmounted(() => {
           </div>
 
           <div v-else>
-            <!-- Mobile Products Cards (< 768px) -->
-            <div class="space-y-3 md:hidden">
+                        <div class="space-y-3 md:hidden">
               <div
                 v-for="prod in filteredProducts"
                 :key="'m-prod-' + prod.id"
                 class="rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-2xs"
               >
-                <!-- Top: SKU + Category + Stock Badge -->
-                <div class="flex items-start justify-between gap-2">
+                                <div class="flex items-start justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
                       {{ prod.sku }}
@@ -2253,8 +2195,7 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- Product Name & Price -->
-                <div class="flex items-baseline justify-between gap-2">
+                                <div class="flex items-baseline justify-between gap-2">
                   <div class="font-medium text-sm text-slate-900 leading-snug">{{ prod.name }}</div>
                   <div class="shrink-0 text-right">
                     <span class="text-sm font-bold tabular-nums text-slate-900">฿{{ formatCurrency(prod.unit_price) }}</span>
@@ -2262,8 +2203,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <!-- Actions -->
-                <div class="border-t border-slate-100 pt-2.5 flex items-center justify-end gap-2">
+                                <div class="border-t border-slate-100 pt-2.5 flex items-center justify-end gap-2">
                   <button
                     @click="openRestockModal(prod)"
                     :disabled="!canManageInventory"
@@ -2296,8 +2236,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Desktop Products Table (>= 768px) -->
-            <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
+                        <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
               <table class="w-full min-w-[680px] text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
@@ -2375,8 +2314,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- SUB-TAB B: STOCK MOVEMENTS LEDGER -->
-        <div v-if="inventorySubTab === 'movements'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                <div v-if="inventorySubTab === 'movements'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-base font-bold text-slate-900">ประวัติความเคลื่อนไหวสต็อก ({{ filteredMovements.length }})</h2>
@@ -2411,8 +2349,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Movement Type Filter Pills -->
-          <div class="mb-4 flex flex-wrap gap-1.5">
+                    <div class="mb-4 flex flex-wrap gap-1.5">
             <button
               v-for="f in [
                 { key: 'ALL', label: 'ทั้งหมด' },
@@ -2440,15 +2377,13 @@ onUnmounted(() => {
             ไม่พบรายการเคลื่อนไหวสต็อกตามเงื่อนไขที่เลือก
           </div>
           <div v-else>
-            <!-- Mobile Movements Cards (< 768px) -->
-            <div class="space-y-3 md:hidden">
+                        <div class="space-y-3 md:hidden">
               <div
                 v-for="mov in filteredMovements"
                 :key="'m-mov-' + mov.id"
                 class="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 shadow-2xs"
               >
-                <!-- Top Row: SKU + Type Badge + Change Qty -->
-                <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5">
                     <span v-if="mov.sku" class="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 border border-slate-200">
                       {{ mov.sku }}
@@ -2469,18 +2404,15 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- Product Name -->
-                <div class="font-semibold text-sm text-slate-900 leading-snug">{{ mov.product_name }}</div>
+                                <div class="font-semibold text-sm text-slate-900 leading-snug">{{ mov.product_name }}</div>
 
-                <!-- Reason & Inspector -->
-                <div class="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <div class="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>{{ formatMovementReason(mov.reason) }}</span>
                   <span v-if="mov.inspector" class="text-slate-400">• ตรวจรับโดย: {{ mov.inspector }}</span>
                   <span v-if="mov.batch_no" class="text-slate-400">• Lot: {{ mov.batch_no }}</span>
                 </div>
 
-                <!-- Footer: Date + Ref + Balance After -->
-                <div class="border-t border-slate-100 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="border-t border-slate-100 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div class="flex items-center gap-1.5 text-slate-500">
                     <span>{{ formatDate(mov.created_at) }}</span>
                     <button
@@ -2500,8 +2432,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Desktop Movements Table (>= 768px) -->
-            <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
+                        <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
               <table class="w-full min-w-[780px] text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
@@ -2572,8 +2503,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- ==================== TAB 3: ORDERS ==================== -->
-      <div v-if="activeTab === 'orders'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div v-if="activeTab === 'orders'" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 class="text-base font-bold text-slate-900">รายการคำสั่งซื้อ ({{ filteredOrders.length }})</h2>
@@ -2602,8 +2532,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Order Status Filter Pills -->
-        <div class="mb-4 flex flex-wrap gap-1.5">
+                <div class="mb-4 flex flex-wrap gap-1.5">
           <button
             v-for="filterOpt in [
               { key: 'ALL', label: 'ทั้งหมด' },
@@ -2631,15 +2560,13 @@ onUnmounted(() => {
         </div>
 
         <div v-else>
-          <!-- Mobile Orders Cards (< 768px) -->
-          <div class="space-y-3 md:hidden">
+                    <div class="space-y-3 md:hidden">
             <div
               v-for="ord in filteredOrders"
               :key="'m-ord-' + ord.id"
               class="rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-2xs"
             >
-              <!-- Order Header: ID + Badges -->
-              <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="font-bold text-sm text-slate-900 truncate">{{ ord.order_number }}</div>
                   <div class="text-[11px] text-slate-500 mt-0.5">{{ formatDate(ord.created_at) }}</div>
@@ -2684,8 +2611,7 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Customer & Amount Row -->
-              <div class="border-t border-slate-100 pt-2.5 flex items-baseline justify-between gap-3">
+                            <div class="border-t border-slate-100 pt-2.5 flex items-baseline justify-between gap-3">
                 <div class="min-w-0 flex-1">
                   <div class="text-xs font-semibold text-slate-900 truncate">{{ ord.customer_name }}</div>
                   <div v-if="ord.customer_company" class="text-[11px] text-slate-500 truncate mt-0.5">{{ ord.customer_company }}</div>
@@ -2696,8 +2622,7 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Action Buttons -->
-              <div class="border-t border-slate-100 pt-2.5 flex flex-wrap items-center gap-2">
+                            <div class="border-t border-slate-100 pt-2.5 flex flex-wrap items-center gap-2">
                 <button
                   v-if="ord.status !== 'CANCELLED' && ord.payment_status !== 'PAID'"
                   @click="handleConfirmPayment(ord.id)"
@@ -2736,8 +2661,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Desktop Orders Table (>= 768px) -->
-          <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
+                    <div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
             <table class="w-full min-w-[760px] text-left text-sm">
               <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
@@ -2851,10 +2775,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- ==================== TAB 4: DASHBOARD / OVERVIEW (ภาพรวม) ==================== -->
-      <div v-if="activeTab === 'dashboard'" class="space-y-4">
-        <!-- 1. Urgent Action Center Banner (แจ้งเตือนงานค้างด่วน) -->
-        <div
+            <div v-if="activeTab === 'dashboard'" class="space-y-4">
+                <div
           v-if="urgentActionItems.hasUrgent"
           class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
         >
@@ -2898,10 +2820,8 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- 2. Refined KPI Cards (4 Cards with Icons & Context) -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <!-- Card 1: Revenue -->
-          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">ยอดขายสุทธิสะสม</span>
@@ -2919,8 +2839,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Card 2: Cash Flow / Paid -->
-          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+                    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">รับชำระแล้ว (เงินสด/โอน)</span>
@@ -2938,8 +2857,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Card 3: Stock Warning -->
-          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+                    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">สินค้าต้องเติมสต็อก</span>
@@ -2958,8 +2876,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Card 4: Inventory Ready -->
-          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
+                    <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300">
             <div class="flex items-start justify-between">
               <div>
                 <span class="text-xs font-medium text-slate-500">สินค้าพร้อมขายในคลัง</span>
@@ -2981,10 +2898,8 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- 3. Middle Row: Low Stock Alerts & Recent Confirmed Orders -->
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <!-- Low Stock Alert Card -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+                <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <AlertTriangle class="h-4 w-4 text-amber-500" />
@@ -3041,8 +2956,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Recent Orders Card -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+                    <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <Receipt class="h-4 w-4 text-slate-500" />
@@ -3095,10 +3009,8 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- 4. Bottom Row: Top 5 Best-Sellers & Cash Flow / Quick Actions (Fills the screen with high-value operational insights!) -->
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <!-- Top Selling Hero SKUs -->
-          <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+                <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <div class="mb-3 flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <Flame class="h-4 w-4 text-amber-500" />
@@ -3143,8 +3055,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <!-- Relative sales progress bar -->
-                <div class="mt-2 h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                                <div class="mt-2 h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
                   <div
                     class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 transition-all duration-300"
                     :style="{ width: item.percent + '%' }"
@@ -3154,8 +3065,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Cash Flow Breakdown & Quick Actions -->
-          <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+                    <div class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <div>
               <div class="mb-3 flex items-center justify-between">
                 <div class="flex items-center gap-2">
@@ -3170,8 +3080,7 @@ onUnmounted(() => {
                 </span>
               </div>
 
-              <!-- Segmented Progress Bar -->
-              <div class="h-3 w-full rounded-full bg-slate-100 p-0.5 flex overflow-hidden border border-slate-200/60 mb-4">
+                            <div class="h-3 w-full rounded-full bg-slate-100 p-0.5 flex overflow-hidden border border-slate-200/60 mb-4">
                 <div
                   v-if="paymentBreakdown.paidPercent > 0"
                   class="bg-emerald-500 rounded-l-full h-full transition-all"
@@ -3192,8 +3101,7 @@ onUnmounted(() => {
                 ></div>
               </div>
 
-              <!-- Breakdown Grid -->
-              <div class="grid grid-cols-2 gap-3 mb-5">
+                            <div class="grid grid-cols-2 gap-3 mb-5">
                 <div class="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
                   <div class="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
                     <span class="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0"></span>
@@ -3218,8 +3126,7 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Quick Operational Actions -->
-            <div class="border-t border-slate-100 pt-4">
+                        <div class="border-t border-slate-100 pt-4">
               <div class="mb-2 text-xs font-bold text-slate-700">ทางลัดการทำงานด่วน (Quick Actions)</div>
               <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button
@@ -3275,8 +3182,7 @@ onUnmounted(() => {
       </div>
     </main>
 
-    <!-- Modals -->
-    <RestockModal
+        <RestockModal
       :product="restockTargetProduct"
       :current-user="currentUser"
       :loading="isSubmittingRestock"
@@ -3317,8 +3223,7 @@ onUnmounted(() => {
       @close="showAuditLogModal = false"
     />
 
-    <!-- Confirmation Modal for Destructive Actions (Clean UI Component) -->
-    <ConfirmDialog
+        <ConfirmDialog
       :open="confirmDialog.open"
       :title="confirmDialog.title"
       :message="confirmDialog.message"

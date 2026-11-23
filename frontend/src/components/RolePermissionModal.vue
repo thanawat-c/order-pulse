@@ -33,7 +33,6 @@ const errorMsg = ref('')
 const permissions = ref<RolePermission[]>([])
 const users = ref<AuthUser[]>([])
 
-// Create User Modal State
 const showCreateModal = ref(false)
 const newFullName = ref('')
 const newEmail = ref('')
@@ -208,8 +207,7 @@ async function confirmDeleteUser() {
     @click.self="emit('close')"
   >
     <div class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-6 sm:py-4">
+            <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-6 sm:py-4">
         <div>
           <h3 class="text-base font-bold text-slate-900">การจัดการทีมและสิทธิ์การใช้งาน</h3>
           <p class="text-xs text-slate-500">จัดการรายชื่อผู้ใช้งานและกำหนดสิทธิ์การทำงานของแต่ละบทบาท</p>
@@ -222,8 +220,7 @@ async function confirmDeleteUser() {
         </button>
       </div>
 
-      <!-- Navigation Tabs -->
-      <div class="flex flex-col gap-2 border-b border-slate-200 bg-white px-4 pt-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pt-0">
+            <div class="flex flex-col gap-2 border-b border-slate-200 bg-white px-4 pt-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pt-0">
         <div class="flex overflow-x-auto">
           <button
             type="button"
@@ -264,8 +261,7 @@ async function confirmDeleteUser() {
             <span>Audit Log</span>
           </button>
 
-          <!-- Add User Action (Only on Users Tab) -->
-          <button
+                    <button
             v-if="activeTab === 'users' && currentUser?.role === 'SUPERADMIN'"
             type="button"
             @click="showCreateModal = true"
@@ -277,8 +273,7 @@ async function confirmDeleteUser() {
         </div>
       </div>
 
-      <!-- Notification Alerts -->
-      <div v-if="successMsg" class="mx-4 sm:mx-6 mt-3 sm:mt-4 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+            <div v-if="successMsg" class="mx-4 sm:mx-6 mt-3 sm:mt-4 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
         <Check class="h-4 w-4 shrink-0" />
         {{ successMsg }}
       </div>
@@ -287,14 +282,12 @@ async function confirmDeleteUser() {
         {{ errorMsg }}
       </div>
 
-      <!-- Body Content -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-6">
+            <div class="flex-1 overflow-y-auto p-4 sm:p-6">
         <div v-if="loading" class="flex h-48 items-center justify-center">
           <span class="h-6 w-6 animate-spin rounded-full border-2 border-slate-900 border-t-transparent"></span>
         </div>
 
-        <!-- TAB 1: Users List & Management -->
-        <div v-else-if="activeTab === 'users'" class="space-y-2.5">
+                <div v-else-if="activeTab === 'users'" class="space-y-2.5">
           <div
             v-for="u in users"
             :key="u.id"
@@ -316,8 +309,7 @@ async function confirmDeleteUser() {
             </div>
 
             <div class="flex items-center justify-between sm:justify-end gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-              <!-- Role Selector (SuperAdmin can change, others see badge) -->
-              <div v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id" class="flex-1 sm:w-40 sm:flex-initial">
+                            <div v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id" class="flex-1 sm:w-40 sm:flex-initial">
                 <CustomSelect
                   :model-value="u.role"
                   :options="roleOptions"
@@ -332,8 +324,7 @@ async function confirmDeleteUser() {
                 {{ getRoleLabel(u.role) }}
               </span>
 
-              <!-- Delete User Button (Cannot delete self) -->
-              <button
+                            <button
                 v-if="currentUser?.role === 'SUPERADMIN' && u.id !== currentUser?.id"
                 type="button"
                 @click="promptDeleteUser(u)"
@@ -346,8 +337,7 @@ async function confirmDeleteUser() {
           </div>
         </div>
 
-        <!-- TAB 2: Role Permissions Matrix -->
-        <div v-else class="space-y-4">
+                <div v-else class="space-y-4">
           <div
             v-for="perm in permissions"
             :key="perm.role"
@@ -384,10 +374,8 @@ async function confirmDeleteUser() {
               </span>
             </div>
 
-            <!-- Permission Toggles -->
-            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <!-- Cancel Orders -->
-              <label
+                        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                            <label
                 :class="[
                   'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_cancel_orders ? 'border-rose-200 bg-rose-50/30' : 'border-slate-200 bg-slate-50/50',
@@ -406,8 +394,7 @@ async function confirmDeleteUser() {
                 />
               </label>
 
-              <!-- Manage Inventory -->
-              <label
+                            <label
                 :class="[
                   'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_manage_inventory ? 'border-blue-200 bg-blue-50/30' : 'border-slate-200 bg-slate-50/50',
@@ -426,8 +413,7 @@ async function confirmDeleteUser() {
                 />
               </label>
 
-              <!-- Confirm Payment -->
-              <label
+                            <label
                 :class="[
                   'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_confirm_payment ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-slate-50/50',
@@ -446,8 +432,7 @@ async function confirmDeleteUser() {
                 />
               </label>
 
-              <!-- Export Data -->
-              <label
+                            <label
                 :class="[
                   'flex items-center justify-between rounded-lg border p-3 transition',
                   perm.can_export_data ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-slate-50/50',
@@ -471,8 +456,7 @@ async function confirmDeleteUser() {
       </div>
     </div>
 
-    <!-- Nested Modal: Create New User (SuperAdmin Only) -->
-    <div
+        <div
       v-if="showCreateModal"
       class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/50 p-4"
       @click.self="showCreateModal = false"
@@ -575,8 +559,7 @@ async function confirmDeleteUser() {
       </div>
     </div>
 
-    <!-- Confirm Delete User Dialog (Custom UI Component) -->
-    <ConfirmDialog
+        <ConfirmDialog
       :open="!!userToDelete"
       title="ยืนยันการลบบัญชีผู้ใช้งาน"
       :message="`ต้องการลบบัญชีผู้ใช้ '${userToDelete?.full_name || userToDelete?.email}' ใช่หรือไม่? บัญชีนี้จะไม่สามารถเข้าสู่ระบบหรือเข้าถึงข้อมูลคำสั่งซื้อและสต็อกสินค้าได้อีกต่อไป`"

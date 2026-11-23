@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { ChevronDown, Check, Search, X, Package, ArrowRightLeft } from 'lucide-vue-next'
+import { ChevronDown, Check, Search, X, ArrowRightLeft } from 'lucide-vue-next'
 import type { Product } from '../../types/order'
 
 const props = withDefaults(
@@ -91,8 +91,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="containerRef" class="relative w-full">
-    <!-- Trigger Button -->
-    <button
+        <button
       type="button"
       @click="toggleDropdown"
       :disabled="disabled"
@@ -102,8 +101,7 @@ onUnmounted(() => {
         disabled ? 'cursor-not-allowed bg-slate-100 text-slate-400 opacity-60' : 'text-slate-900'
       ]"
     >
-      <!-- Selected State -->
-      <div v-if="selectedProduct" class="flex min-w-0 flex-1 items-center gap-2">
+            <div v-if="selectedProduct" class="flex min-w-0 flex-1 items-center gap-2">
         <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 border border-slate-200">
           {{ selectedProduct.sku }}
         </span>
@@ -118,8 +116,7 @@ onUnmounted(() => {
         </span>
       </div>
 
-      <!-- Empty / Placeholder State -->
-      <div v-else class="flex min-w-0 flex-1 items-center gap-1.5 text-slate-400">
+            <div v-else class="flex min-w-0 flex-1 items-center gap-1.5 text-slate-400">
         <ArrowRightLeft class="h-3.5 w-3.5 text-slate-400" />
         <span class="truncate">{{ placeholder }}</span>
       </div>
@@ -143,13 +140,11 @@ onUnmounted(() => {
       </div>
     </button>
 
-    <!-- Floating Dropdown Popover -->
-    <div
+        <div
       v-if="isOpen"
       class="absolute left-0 top-full z-50 mt-1.5 max-h-72 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-100"
     >
-      <!-- Search Box with Live Filter -->
-      <div class="border-b border-slate-100 p-2.5 bg-slate-50/50">
+            <div class="border-b border-slate-100 p-2.5 bg-slate-50/50">
         <div class="relative">
           <Search class="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
           <input
@@ -163,10 +158,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Items List -->
-      <div class="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
-        <!-- Option: None / Deselect -->
-        <button
+            <div class="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+                <button
           type="button"
           @click="selectProduct(null)"
           :class="[
@@ -185,8 +178,7 @@ onUnmounted(() => {
           ไม่พบสินค้าที่ตรงกับการค้นหา
         </div>
 
-        <!-- Product Items -->
-        <button
+                <button
           v-for="prod in filteredProducts"
           :key="prod.id"
           type="button"

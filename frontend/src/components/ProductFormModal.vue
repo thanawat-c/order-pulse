@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { X, Package, Barcode, Truck, ArrowRightLeft, DollarSign, Tag, Info } from 'lucide-vue-next'
+import { X, Package, Barcode, Truck, ArrowRightLeft } from 'lucide-vue-next'
 import type { Product } from '../types/order'
 import ProductSelectDropdown from './ui/ProductSelectDropdown.vue'
 
@@ -137,8 +137,7 @@ function handleSubmit() {
     @click.self="emit('close')"
   >
     <div class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <!-- Header -->
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-6 sm:py-4">
+            <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-6 sm:py-4">
         <div class="flex items-center gap-3">
           <div class="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs shrink-0">
             <Package class="h-4 w-4 sm:h-5 sm:w-5" />
@@ -158,10 +157,8 @@ function handleSubmit() {
         </button>
       </div>
 
-      <!-- Form Body -->
-      <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-        <!-- Name & SKU -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div class="sm:col-span-2">
             <label class="mb-1 block text-xs font-semibold text-slate-700">ชื่อสินค้า <span class="text-rose-500">*</span></label>
             <input
@@ -183,8 +180,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Category Pills -->
-        <div>
+                <div>
           <label class="mb-1.5 block text-xs font-semibold text-slate-700">หมวดหมู่สินค้า</label>
           <div class="flex flex-wrap gap-1.5">
             <button
@@ -204,8 +200,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Price, Cost Price, Profit Margin -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-700">
               ราคาขายปลีก/ส่ง (฿) <span class="text-rose-500">*</span>
@@ -244,8 +239,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Unit, Stock, Min Stock -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-700">หน่วยนับ</label>
             <input
@@ -281,8 +275,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Barcode & Supplier -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
               <Barcode class="h-3.5 w-3.5 text-slate-400" />
@@ -310,8 +303,7 @@ function handleSubmit() {
           </div>
         </div>
 
-        <!-- Substitute SKU (When out of stock) -->
-        <div>
+                <div>
           <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
             <ArrowRightLeft class="h-3.5 w-3.5 text-indigo-500" />
             สินค้าทดแทนแนะนำ (เมื่อสินค้าชิ้นนี้หมดสต็อก)
@@ -326,8 +318,7 @@ function handleSubmit() {
           </p>
         </div>
 
-        <!-- Aliases for Chat Extraction -->
-        <div>
+                <div>
           <label class="mb-1 block text-xs font-semibold text-slate-700">
             คำเรียกในแชท (คั่นด้วยเครื่องหมายจุลภาค ,)
           </label>
@@ -339,8 +330,7 @@ function handleSubmit() {
           />
         </div>
 
-        <!-- Description -->
-        <div>
+                <div>
           <label class="mb-1 block text-xs font-semibold text-slate-700">
             รายละเอียด / สเปกสินค้า
           </label>
@@ -352,8 +342,7 @@ function handleSubmit() {
           ></textarea>
         </div>
 
-        <!-- Actions -->
-        <div class="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                <div class="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
           <button
             type="button"
             @click="emit('close')"

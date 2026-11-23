@@ -51,15 +51,15 @@ type ConfirmOrderRequest struct {
 }
 
 type DashboardStats struct {
-	TotalOrders         int64                  `json:"total_orders"`
-	TotalRevenue        float64                `json:"total_revenue"`
-	TotalProducts       int64                  `json:"total_products"`
-	LowStockCount       int64                  `json:"low_stock_count"`
-	OutOfStockCount     int64                  `json:"out_of_stock_count"`
-	AvgConfidence       float64                `json:"avg_confidence"`
-	AvgLatencyMs        int64                  `json:"avg_latency_ms"`
-	EstimatedMinutesSaved int64                `json:"estimated_minutes_saved"`
-	RecentMovements     []models.StockMovement `json:"recent_movements"`
+	TotalOrders           int64                  `json:"total_orders"`
+	TotalRevenue          float64                `json:"total_revenue"`
+	TotalProducts         int64                  `json:"total_products"`
+	LowStockCount         int64                  `json:"low_stock_count"`
+	OutOfStockCount       int64                  `json:"out_of_stock_count"`
+	AvgConfidence         float64                `json:"avg_confidence"`
+	AvgLatencyMs          int64                  `json:"avg_latency_ms"`
+	EstimatedMinutesSaved int64                  `json:"estimated_minutes_saved"`
+	RecentMovements       []models.StockMovement `json:"recent_movements"`
 }
 
 type OrderService struct {
