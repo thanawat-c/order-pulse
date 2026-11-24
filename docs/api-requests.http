@@ -1,5 +1,5 @@
 ### ============================================================================
-### OrderPulse AI — REST API Request Collection (VS Code REST Client / JetBrains)
+### OrderPulse — REST API Request Collection (VS Code REST Client / JetBrains)
 ### Base URL: http://localhost:8080
 ### ============================================================================
 
@@ -12,20 +12,45 @@ Accept: application/json
 
 ---
 
-### 2. Get Operational Dashboard KPIs & Recent Stock Movement Ledger
+### 2. Login to obtain JWT Bearer Token (Superadmin / Admin / Staff / Viewer)
+# @name login
+POST {{apiV1}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@orderpulse.co.th",
+  "password": "OrderPulse@2026"
+}
+
+### Store token from login response
+@authToken = {{login.response.body.token}}
+
+---
+
+### 3. Get Current User Profile & Granular Permissions
+GET {{apiV1}}/auth/me
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+---
+
+### 4. Get Operational Dashboard KPIs & Overview Stats
 GET {{apiV1}}/stats
+Authorization: Bearer {{authToken}}
 Accept: application/json
 
 ---
 
-### 3. List B2B Product Catalog (Optional filters: ?search=cat6&category=Network+%26+Cabling)
+### 5. List B2B Product Catalog (Optional filters: ?search=cat6&category=Network)
 GET {{apiV1}}/products
+Authorization: Bearer {{authToken}}
 Accept: application/json
 
 ---
 
-### 4. Parse Unstructured Thai Chat Message (With Out-of-Stock Item & Substitute Recommendation)
+### 6. Parse Unstructured Thai Chat Message (AI Chat-to-Order Extraction)
 POST {{apiV1}}/orders/parse
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
@@ -34,10 +59,9 @@ Content-Type: application/json
 
 ---
 
-### 5. Confirm Order & Deduct Stock Atomically (PostgreSQL SELECT ... FOR UPDATE + Idempotency-Key)
-# Re-running this request with the same Idempotency-Key returns 200 OK (idempotent_hit: true)
-# without deducting stock a second time!
+### 7. Confirm Order & Deduct Stock Atomically (SELECT ... FOR UPDATE + Idempotency-Key)
 POST {{apiV1}}/orders/confirm
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 Idempotency-Key: demo-idem-key-2026-001
 
@@ -69,40 +93,55 @@ Idempotency-Key: demo-idem-key-2026-001
 
 ---
 
-### 6. Cancel Confirmed Order & Reverse Stock Atomically
+### 8. Cancel Confirmed Order & Reverse Stock Atomically (Restores stock)
 POST {{apiV1}}/orders/1/cancel
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
-  "reason": "ลูกค้าขอยกเลิกบิลเพื่อเปลี่ยนรุ่นสินค้า (คืนสต็อกอัตโนมัติ)"
+  "reason": "ลูกค้าร้องขอยกเลิกคำสั่งซื้อ"
 }
 
 ---
 
-### 7. Manual Restock Product (+10 Units) with Audit Ledger Entry
-PATCH {{apiV1}}/products/6/stock
+### 9. Update Order Payment Status (Confirm Transfer Slip)
+PATCH {{apiV1}}/orders/1/payment
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
 
 {
-  "add_quantity": 10,
-  "reason": "รับสินค้าเข้าคลังจากซัพพลายเออร์ (PO-2026-089)"
+  "payment_status": "PAID"
 }
 
 ---
 
-### 8. List All Orders (Confirmed & Cancelled)
+### 10. Manual Restock Product (+20 Units) with Movement Ledger Entry
+PATCH {{apiV1}}/products/1/stock
+Authorization: Bearer {{authToken}}
+Content-Type: application/json
+
+{
+  "add_quantity": 20,
+  "reason": "รับสินค้าเข้าคลังตามใบสั่งซื้อ (PO-2026-101)"
+}
+
+---
+
+### 11. List All Orders
 GET {{apiV1}}/orders
+Authorization: Bearer {{authToken}}
 Accept: application/json
 
 ---
 
-### 9. List Incoming Webhook Chat Inbox Messages (PENDING / PROCESSED)
+### 12. List Incoming Webhook Chat Inbox Messages
 GET {{apiV1}}/inbox
+Authorization: Bearer {{authToken}}
 Accept: application/json
 
 ---
 
-### 10. Simulate Official LINE Messaging API Webhook Event
+### 13. Simulate Official LINE Messaging API Webhook Event
 POST {{apiV1}}/webhooks/line
 Content-Type: application/json
 
@@ -123,6 +162,21 @@ Content-Type: application/json
 
 ---
 
-### 11. Reset Demo Data to Clean Baseline
+### 14. List Forensic Activity Audit Logs (Superadmin / Admin Only)
+GET {{apiV1}}/audit-logs?limit=50
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+---
+
+### 15. Get Role Permissions Matrix
+GET {{apiV1}}/permissions
+Authorization: Bearer {{authToken}}
+Accept: application/json
+
+---
+
+### 16. Reset Demo Data to Clean Baseline (Superadmin Only)
 POST {{apiV1}}/products/reset-demo
+Authorization: Bearer {{authToken}}
 Content-Type: application/json
