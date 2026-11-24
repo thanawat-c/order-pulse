@@ -183,7 +183,7 @@ const todayLogsCount = computed(() => {
           @click="emit('close')"
           class="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
         >
-          <X class="h-5 w-5" />
+          <X class="h-4 w-4" />
         </button>
       </div>
 
@@ -252,7 +252,7 @@ const todayLogsCount = computed(() => {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80',
             ]"
           >
-            <component :is="cat.icon" v-if="cat.icon" class="h-3 w-3" />
+            <component :is="cat.icon" v-if="cat.icon" class="h-3.5 w-3.5" />
             {{ cat.label }}
           </button>
         </div>

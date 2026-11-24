@@ -73,14 +73,14 @@ function printInvoice() {
               v-if="order.status === 'CANCELLED'"
               class="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-600"
             >
-              <Ban class="h-3 w-3" />
+              <Ban class="h-3.5 w-3.5" />
               ยกเลิกแล้ว
             </span>
             <span
               v-else
               class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700"
             >
-              <CheckCircle2 class="h-3 w-3" />
+              <CheckCircle2 class="h-3.5 w-3.5" />
               ยืนยันแล้ว
             </span>
 

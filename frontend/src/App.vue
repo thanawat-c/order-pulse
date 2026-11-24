@@ -1427,7 +1427,7 @@ onUnmounted(() => {
             <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <button
                 @click="mobilePane = 'inbox'"
-                class="lg:hidden flex h-7 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition shrink-0 shadow-2xs"
+                class="lg:hidden flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shrink-0 shadow-2xs"
                 title="กลับไปหน้ารายการคิวแชท"
               >
                 <ChevronLeft class="h-3.5 w-3.5" />
@@ -1459,11 +1459,11 @@ onUnmounted(() => {
 
               <button
                 @click="mobilePane = 'order'"
-                class="lg:hidden flex h-7 items-center gap-1 rounded-md bg-slate-900 px-2 text-[11px] font-semibold text-white hover:bg-slate-800 transition shrink-0 shadow-2xs"
+                class="lg:hidden flex h-8 items-center gap-1 rounded-lg bg-slate-900 px-2.5 text-xs font-semibold text-white hover:bg-slate-800 transition shrink-0 shadow-2xs"
                 title="ดูสรุปใบสั่งซื้อ"
               >
                 <span>ใบสั่งซื้อ</span>
-                <ChevronRight class="h-3 w-3" />
+                <ChevronRight class="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -1510,7 +1510,7 @@ onUnmounted(() => {
                 v-model="followUpText"
                 type="text"
                 placeholder="พิมพ์ข้อความตอบกลับลูกค้า หรือบันทึกช่วยจำ..."
-                class="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-600 focus:outline-none"
+                class="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
               />
               <button
                 type="submit"
@@ -1534,7 +1534,7 @@ onUnmounted(() => {
             <div class="flex items-center gap-1.5 sm:gap-2">
               <button
                 @click="mobilePane = 'chat'"
-                class="lg:hidden flex h-7 items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition shrink-0 shadow-2xs"
+                class="lg:hidden flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shrink-0 shadow-2xs"
                 title="กลับไปหน้าข้อความแชท"
               >
                 <ChevronLeft class="h-3.5 w-3.5" />
@@ -1607,7 +1607,7 @@ onUnmounted(() => {
                     @click="isEditingCustomer = !isEditingCustomer"
                     class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
                   >
-                    <Pencil class="h-3 w-3" />
+                    <Pencil class="h-3.5 w-3.5" />
                     {{ isEditingCustomer ? 'เสร็จสิ้น' : 'แก้ไข' }}
                   </button>
                 </div>
@@ -1730,20 +1730,20 @@ onUnmounted(() => {
                   <div class="flex items-center gap-1.5">
                     <button
                       @click="openMapUnmatchedPicker(draftOrder.unmatched_items[0])"
-                      class="rounded border border-amber-300 bg-white px-2 py-1 font-medium text-amber-900 hover:bg-amber-100"
+                      class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition shadow-2xs"
                     >
                       เทียบสินค้าเดิม
                     </button>
                     <button
                       v-if="canManageInventory"
                       @click="openCreateProductModal(draftOrder.unmatched_items[0])"
-                      class="rounded bg-slate-900 px-2 py-1 font-medium text-white hover:bg-slate-800"
+                      class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 transition shadow-2xs"
                     >
                       + เพิ่มสินค้าใหม่
                     </button>
                     <button
                       @click="dismissUnmatchedItem(0)"
-                      class="rounded border border-slate-200 bg-white px-2 py-1 font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+                      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition shadow-2xs"
                       title="ลูกค้าไม่รับรายการนี้ / ตัดออกจากบิล"
                     >
                       ตัดออก
@@ -1805,7 +1805,7 @@ onUnmounted(() => {
                               :title="item.substitute_product.name"
                               class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
                             >
-                              <ArrowRightLeft class="h-3 w-3" />
+                              <ArrowRightLeft class="h-3.5 w-3.5" />
                               ใช้รุ่นทดแทน
                             </button>
                             <button
@@ -1819,22 +1819,22 @@ onUnmounted(() => {
                         </div>
                       </div>
 
-                                            <div class="flex shrink-0 items-center gap-2">
-                                                <div v-if="activeInboxMessage?.status === 'PENDING'" class="flex items-center rounded-lg border border-slate-200 bg-white">
+                      <div class="flex shrink-0 items-center gap-2">
+                        <div v-if="activeInboxMessage?.status === 'PENDING'" class="flex items-center rounded-lg border border-slate-200 bg-white">
                           <button
                             @click="stepItemQty(item, -1)"
-                            class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+                            class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition"
                           >
-                            <Minus class="h-3 w-3" />
+                            <Minus class="h-3.5 w-3.5" />
                           </button>
                           <span class="min-w-[26px] text-center text-xs font-semibold tabular-nums text-slate-900">
                             {{ item.requested_qty }}
                           </span>
                           <button
                             @click="stepItemQty(item, 1)"
-                            class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+                            class="px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition"
                           >
-                            <Plus class="h-3 w-3" />
+                            <Plus class="h-3.5 w-3.5" />
                           </button>
                         </div>
 
@@ -1940,7 +1940,14 @@ onUnmounted(() => {
                   v-if="activeProcessedOrder.status !== 'CANCELLED' && activeProcessedOrder.payment_status !== 'PAID'"
                   type="button"
                   @click="handleConfirmPayment(activeProcessedOrder.id)"
-                  class="rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700"
+                  :disabled="!canConfirmPayment"
+                  :title="!canConfirmPayment ? 'ไม่มีสิทธิ์ยืนยันการรับเงิน' : 'ยืนยันรับเงินแล้ว'"
+                  :class="[
+                    'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+                    canConfirmPayment
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'cursor-not-allowed bg-slate-200 text-slate-400 opacity-60'
+                  ]"
                 >
                   ยืนยันรับเงินแล้ว
                 </button>
@@ -2229,7 +2236,7 @@ onUnmounted(() => {
                         : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
                     ]"
                   >
-                    <Pencil class="h-3 w-3 text-slate-400" />
+                    <Pencil class="h-3.5 w-3.5 text-slate-400" />
                     แก้ไข
                   </button>
                 </div>
@@ -2302,7 +2309,7 @@ onUnmounted(() => {
                               : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 opacity-60'
                           ]"
                         >
-                          <Pencil class="h-3 w-3 text-slate-400" />
+                          <Pencil class="h-3.5 w-3.5 text-slate-400" />
                           แก้ไข
                         </button>
                       </div>
@@ -2420,7 +2427,7 @@ onUnmounted(() => {
                       @click="openOrderFromReference(mov.reference_id)"
                       class="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
                     >
-                      <FileText class="h-3 w-3" />
+                      <FileText class="h-3.5 w-3.5" />
                       <span>{{ mov.reference_id }}</span>
                     </button>
                     <span v-else-if="mov.reference_id" class="font-mono text-slate-600">• {{ mov.reference_id }}</span>
@@ -2488,7 +2495,7 @@ onUnmounted(() => {
                         class="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-700 hover:bg-blue-100 transition"
                         title="คลิกเพื่อดูเอกสารใบสั่งซื้อ"
                       >
-                        <FileText class="h-3 w-3" />
+                        <FileText class="h-3.5 w-3.5" />
                         <span>{{ mov.reference_id }}</span>
                       </button>
                       <span v-else class="font-mono text-slate-600 font-medium">

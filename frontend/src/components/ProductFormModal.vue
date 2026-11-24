@@ -166,7 +166,7 @@ function handleSubmit() {
               type="text"
               required
               placeholder="เช่น กระดาษถ่ายเอกสาร Double A A4 80g"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
           <div>
@@ -175,7 +175,7 @@ function handleSubmit() {
               v-model="sku"
               type="text"
               placeholder="เว้นว่างเพื่อสร้างอัตโนมัติ"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase placeholder:normal-case focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 uppercase placeholder:normal-case focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
         </div>
@@ -211,7 +211,7 @@ function handleSubmit() {
               min="1"
               step="0.01"
               required
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
@@ -224,7 +224,7 @@ function handleSubmit() {
               type="number"
               min="0"
               step="0.01"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
@@ -247,7 +247,7 @@ function handleSubmit() {
               type="text"
               list="unit-suggestions"
               placeholder="ชิ้น / กล่อง / รีม"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
             <datalist id="unit-suggestions">
               <option v-for="u in unitOptions" :key="u" :value="u" />
@@ -260,7 +260,7 @@ function handleSubmit() {
               v-model.number="stock"
               type="number"
               min="0"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
@@ -270,7 +270,7 @@ function handleSubmit() {
               v-model.number="minStock"
               type="number"
               min="0"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
         </div>
@@ -285,7 +285,7 @@ function handleSubmit() {
               v-model="barcode"
               type="text"
               placeholder="8851234567890"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
@@ -298,7 +298,7 @@ function handleSubmit() {
               v-model="supplier"
               type="text"
               placeholder="เช่น บจก. ซีพี ออลล์ / บมจ. บีเจซี"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
         </div>
@@ -326,7 +326,7 @@ function handleSubmit() {
             v-model="aliases"
             type="text"
             placeholder="เช่น กระดาษ a4, a4 80g, ดับเบิ้ลเอ"
-            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
           />
         </div>
 
@@ -338,7 +338,7 @@ function handleSubmit() {
             v-model="description"
             rows="2"
             placeholder="เช่น ขนาด 210 x 297 มม. ความหนา 80 แกรม บรรจุ 500 แผ่น/รีม"
-            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
           ></textarea>
         </div>
 

@@ -130,7 +130,7 @@ function handleSubmit() {
               type="number"
               min="1"
               required
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
                         <div class="mt-1.5 flex gap-1">
               <button
@@ -156,7 +156,7 @@ function handleSubmit() {
                 type="number"
                 step="0.01"
                 min="0"
-                class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+                class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 text-sm font-semibold tabular-nums text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
               />
             </div>
             <p class="mt-1 text-[11px] text-slate-500">ราคาขาย: ฿{{ formatCurrency(product.unit_price) }}</p>
@@ -173,27 +173,27 @@ function handleSubmit() {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-              <Truck class="h-3 w-3 text-slate-400" />
+              <Truck class="h-3.5 w-3.5 text-slate-400" />
               ซัพพลายเออร์ / ผู้จัดจำหน่าย
             </label>
             <input
               v-model="supplier"
               type="text"
               placeholder="เช่น บจก. ซิสเท็มส์ ดิสทริบิวชั่น"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-              <FileText class="h-3 w-3 text-slate-400" />
+              <FileText class="h-3.5 w-3.5 text-slate-400" />
               เลขที่ใบสั่งซื้อ (PO No.)
             </label>
             <input
               v-model="poNumber"
               type="text"
               placeholder="PO-2026-0001"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
         </div>
@@ -201,27 +201,27 @@ function handleSubmit() {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-              <Hash class="h-3 w-3 text-slate-400" />
+              <Hash class="h-3.5 w-3.5 text-slate-400" />
               หมายเลขล็อต (Batch / Lot No.)
             </label>
             <input
               v-model="batchNo"
               type="text"
               placeholder="LOT-202611"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
 
           <div>
             <label class="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-              <ShieldCheck class="h-3 w-3 text-slate-400" />
+              <ShieldCheck class="h-3.5 w-3.5 text-slate-400" />
               ผู้ตรวจรับสินค้า (QC / Inspector)
             </label>
             <input
               v-model="inspector"
               type="text"
               placeholder="ชื่อผู้ตรวจรับ"
-              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
             />
           </div>
         </div>
@@ -234,7 +234,7 @@ function handleSubmit() {
             v-model="reason"
             type="text"
             placeholder="เช่น รับของตามรอบจัดซื้อประจำสัปดาห์, สินค้าสมบูรณ์ 100%"
-            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 focus:outline-none"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:outline-none"
           />
         </div>
 
