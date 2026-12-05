@@ -31,10 +31,12 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 		"http://localhost:4173",
 		"http://localhost:8080",
 	}
-	if envOrigins := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS")); envOrigins != "" {
-		for _, o := range strings.Split(envOrigins, ",") {
-			if trimmed := strings.TrimSpace(o); trimmed != "" {
-				allowedOrigins = append(allowedOrigins, trimmed)
+	for _, envKey := range []string{"ALLOWED_ORIGINS", "CORS_ORIGINS"} {
+		if envOrigins := strings.TrimSpace(os.Getenv(envKey)); envOrigins != "" {
+			for _, o := range strings.Split(envOrigins, ",") {
+				if trimmed := strings.TrimSpace(o); trimmed != "" {
+					allowedOrigins = append(allowedOrigins, trimmed)
+				}
 			}
 		}
 	}
@@ -53,7 +55,7 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 				return true
 			}
 			for _, allowed := range allowedOrigins {
-				if origin == allowed {
+				if allowed == "*" || origin == allowed {
 					return true
 				}
 			}
