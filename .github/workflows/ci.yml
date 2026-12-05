@@ -1,18 +1,18 @@
-name: OrderPulse CI
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["main"]
   pull_request:
-    branches: [main]
+    branches: ["main"]
 
 jobs:
-  backend-test:
-    name: Go Backend Build & Unit Tests
+  backend:
+    name: Backend (Go Test + Race Detector)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: backend
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,24 +20,21 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Verify dependencies
-        run: go mod verify
-
-      - name: Run Unit & Concurrency Tests
+      - name: Run unit & concurrency tests
         run: go test -v -race ./...
 
-      - name: Build Backend Binary
-        run: go build -v ./cmd/api
+      - name: Build binary
+        run: go build ./cmd/api
 
-  frontend-build:
-    name: Vue 3 TypeScript Frontend Build
+  frontend:
+    name: Frontend (Typecheck + Vite Build)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./frontend
+        working-directory: frontend
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,12 +42,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: "20"
+          cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Production Bundle
+      - name: TypeScript check
+        run: npx vue-tsc --noEmit
+
+      - name: Production build
         run: npm run build

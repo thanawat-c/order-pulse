@@ -1,32 +1,18 @@
-# Dependencies
-node_modules/
-.pnpm-store/
-
-# Build outputs
-dist/
-build/
-.output/
-.nuxt/
-.vite/
-backend/bin/
-backend/tmp/
-backend/orderpulse
-backend/*.db
-backend/*.db-shm
-backend/*.db-wal
-
-# Environment variables
-.env
-.env.*
-!.env.example
-backend/.env
-frontend/.env
-
-# IDE & OS
+# OS
 .DS_Store
+Thumbs.db
+
+# Environment & Secrets
+.env
+.env.local
+*.env
+!.env.example
+
+# IDE
 .vscode/
 .idea/
-*.swp
-*.swo
+
+# Dependencies & Build Outputs
+node_modules/
+dist/
 *.log
-coverage.out
