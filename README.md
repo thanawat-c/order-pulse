@@ -1,5 +1,6 @@
 # OrderPulse — Enterprise B2B Chat-to-Order & Atomic Inventory Engine
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel_+_Render-10B981?style=flat-square&logo=vercel&logoColor=white)](https://order-pulse-tau.vercel.app)
 [![Go 1.24](https://img.shields.io/badge/Backend-Go_1.24_+_Gin-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_16_+_GORM-336791?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Vue 3](https://img.shields.io/badge/Frontend-Vue_3_+_TypeScript-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](https://vuejs.org/)
@@ -7,6 +8,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-gray?style=flat-square)](./LICENSE)
 
 **OrderPulse** เป็นระบบจัดการคำสั่งซื้อและคลังสินค้าสำหรับธุรกิจ B2B ที่แปลงข้อความสั่งซื้อจาก **LINE Official Account (LINE OA)** ให้เป็นใบสั่งซื้อพร้อมตัดสต็อกแบบ Atomic Transaction ด้วย Row-Level Locking (`SELECT ... FOR UPDATE`), ป้องกันการบันทึกคำสั่งซื้อซ้ำด้วย Idempotency Key, จัดเก็บบันทึกกิจกรรม (Immutable Audit Trail) และควบคุมสิทธิ์การเข้าถึงตามบทบาท (RBAC)
+
+**Live Production Demo:** [https://order-pulse-tau.vercel.app](https://order-pulse-tau.vercel.app) *(Frontend: Vercel · Backend API: Render)*  
+**Demo Admin Login:** `admin@orderpulse.co.th` / `OrderPulse@2026` *(ดูบัญชีทุกบทบาทในหัวข้อที่ 6)*
 
 ---
 
