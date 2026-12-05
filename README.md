@@ -14,6 +14,22 @@
 
 ---
 
+## ตัวอย่างหน้าจอระบบ (Application Screenshots)
+
+**3-Pane Chat-to-Order Workbench** — แปลงข้อความคำสั่งซื้อจาก LINE OA เป็นใบสั่งซื้อพร้อมตัดสต็อกและคำนวณ VAT 7% อัตโนมัติ
+
+![OrderPulse Chat-to-Order Workbench](./docs/workbench.jpg)
+
+**Executive Dashboard** — ภาพรวมยอดขายสะสม การแจ้งเตือนสินค้าใกล้หมด/หมดสต็อก และรายการคำสั่งซื้อล่าสุด
+
+![OrderPulse Executive Dashboard](./docs/dashboard.jpg)
+
+**Inventory Management** — จัดการรายการสินค้า SKU หมวดหมู่ ยอดคงเหลือ การรับสต็อกเข้าคลัง และประวัติการเคลื่อนไหวสต็อก
+
+![OrderPulse Inventory Management](./docs/inventory.jpg)
+
+---
+
 ## 1. ที่มาและความสำคัญ (Problem Discovery)
 
 ในธุรกิจค้าส่งและซัพพลายเออร์ B2B ในประเทศไทย ลูกค้าส่วนใหญ่นิยมสั่งซื้อสินค้าผ่าน **LINE Official Account (LINE OA)** ด้วยข้อความอิสระที่ไม่มีโครงสร้างตายตัว ส่งผลให้เกิดปัญหาหลัก 3 ประการ:
