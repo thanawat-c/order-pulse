@@ -113,6 +113,9 @@ func SetupRouter(handler *handlers.APIHandler) *gin.Engine {
 
 			// Activity & Audit Trail Log (Restricted to Superadmin and Manager/Admin)
 			protected.GET("/audit-logs", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.GetAuditLogs)
+
+			// AI Agent Observability Traces (Phase 3)
+			protected.GET("/agent/traces", middleware.RequireRole("SUPERADMIN", "ADMIN"), handler.GetAgentTraces)
 		}
 	}
 

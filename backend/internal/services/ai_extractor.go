@@ -449,7 +449,7 @@ func (s *AIExtractorService) parseWithHybridNLP(rawText string, catalog []models
 
 func splitIntoSegments(raw string) []string {
 	normalized := raw
-	separators := []string{"\r\n", "\n", " กับ ", " และ ", " แล้วก็ ", " บวกกับ ", " + ", ";"}
+	separators := []string{"\r\n", "\n", " กับ ", " กับ", " และ ", " และ", " and ", " AND ", " แล้วก็ ", " บวกกับ ", " + ", ";"}
 	for _, sep := range separators {
 		normalized = strings.ReplaceAll(normalized, sep, "\n")
 	}

@@ -862,11 +862,38 @@ function createOrderPulseStore() {
     recalculateDraftTotals()
   }
 
-  async function handleConfirmOrder() {
+  function handleConfirmOrder() {
     if (!canCreateOrders.value) {
       confirmError.value = 'บทบาทของคุณไม่มีสิทธิ์ออกบิลคำสั่งซื้อ (โหมดดูข้อมูลอย่างเดียว)'
       return
     }
+    if (!draftOrder.value || draftOrder.value.items.length === 0) return
+
+    const itemCount = draftOrder.value.items.length
+    const totalFormatted = draftOrder.value.grand_total.toLocaleString('th-TH', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+    const customerLabel = draftOrder.value.customer_name || 'ลูกค้า'
+    const warningNote =
+      draftOrder.value.guardrail?.warnings && draftOrder.value.guardrail.warnings.length > 0
+        ? `\n\nหมายเหตุจากระบบตรวจสอบ: ${draftOrder.value.guardrail.warnings.join(' · ')}`
+        : ''
+
+    confirmDialog.value = {
+      open: true,
+      title: 'ยืนยันการออกใบสั่งซื้อและตัดสต็อก',
+      message: `ยืนยันออกบิลให้ ${customerLabel} จำนวน ${itemCount} รายการ ยอดสุทธิ ฿${totalFormatted} (รวม VAT 7%) และตัดสต็อกออกจากคลังทันที?${warningNote}`,
+      confirmLabel: 'ยืนยัน & ตัดสต็อก',
+      isCancelOrder: false,
+      onConfirm: async () => {
+        confirmDialog.value.open = false
+        await executeConfirmOrder()
+      },
+    }
+  }
+
+  async function executeConfirmOrder() {
     if (!draftOrder.value || draftOrder.value.items.length === 0) return
     isConfirming.value = true
     confirmError.value = ''

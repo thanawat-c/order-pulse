@@ -87,6 +87,7 @@ func ConnectDatabase() (*gorm.DB, error) {
 		&models.User{},
 		&models.RolePermission{},
 		&models.AuditLog{},
+		&models.AgentTrace{},
 	); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}

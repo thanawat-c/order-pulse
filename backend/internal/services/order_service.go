@@ -88,15 +88,21 @@ func (s *OrderService) DBHealth() (string, error) {
 }
 
 func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error) {
+	start := time.Now()
+
 	// Phase 2: Input Guardrail (blocks prompt injection, price tampering, and off-topic queries BEFORE LLM)
 	inputGuard := agent.CheckInput(rawText)
 	if inputGuard.Blocked {
-		return &ParseOrderResult{
-			Items:            make([]ParsedOrderItem, 0),
-			UnmatchedItems:   make([]string, 0),
-			ExtractionEngine: "OrderPulse Guardrail (Blocked)",
-			Guardrail:        &inputGuard,
-		}, nil
+		latency := time.Since(start).Milliseconds()
+		res := &ParseOrderResult{
+			Items:             make([]ParsedOrderItem, 0),
+			UnmatchedItems:    make([]string, 0),
+			ExtractionEngine:  "OrderPulse Guardrail (Blocked)",
+			ExtractionLatency: latency,
+			Guardrail:         &inputGuard,
+		}
+		s.recordAgentTrace(rawText, res.ExtractionEngine, "BLOCKED", latency, 0, 0, 0, 0, nil, &inputGuard)
+		return res, nil
 	}
 
 	var catalog []models.Product
@@ -113,6 +119,7 @@ func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error)
 			outGuard := agent.ValidateOutput(agentRes.Draft, s.db)
 			parsed := mapAgentResultToParseResult(agentRes, catalog)
 			parsed.Guardrail = &outGuard
+			s.recordAgentTrace(rawText, parsed.ExtractionEngine, "SUCCESS", agentRes.LatencyMs, agentRes.Turns, agentRes.PromptTokens, agentRes.CandidateTokens, len(parsed.Items), agentRes.ToolCalls, &outGuard)
 			return parsed, nil
 		}
 	}
@@ -123,6 +130,11 @@ func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error)
 		return nil, err
 	}
 	res.Guardrail = buildOutputGuardrailForParseResult(res, &inputGuard)
+	traceStatus := "FALLBACK"
+	if s.orderAgent == nil || !s.orderAgent.Enabled() {
+		traceStatus = "SUCCESS"
+	}
+	s.recordAgentTrace(rawText, res.ExtractionEngine, traceStatus, res.ExtractionLatency, 0, 0, 0, len(res.Items), nil, res.Guardrail)
 	return res, nil
 }
 

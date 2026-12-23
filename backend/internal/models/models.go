@@ -133,3 +133,22 @@ type User struct {
 	Role         string    `gorm:"size:30;default:'ADMIN'" json:"role"`
 	CreatedAt    time.Time `json:"created_at"`
 }
+
+// AgentTrace records observability telemetry for every AI Agent / Guardrail execution.
+type AgentTrace struct {
+	ID               uint      `gorm:"primaryKey" json:"id"`
+	UserPrompt       string    `gorm:"type:text;not null" json:"user_prompt"`
+	Engine           string    `gorm:"size:100;not null" json:"engine"`
+	ToolCallsJSON    string    `gorm:"type:text" json:"tool_calls_json"`
+	ToolCallCount    int       `gorm:"default:0" json:"tool_call_count"`
+	AgentTurns       int       `gorm:"default:0" json:"agent_turns"`
+	LatencyMs        int64     `gorm:"default:0" json:"latency_ms"`
+	PromptTokens     int       `gorm:"default:0" json:"prompt_tokens"`
+	CandidateTokens  int       `gorm:"default:0" json:"candidate_tokens"`
+	EstimatedCostUSD float64   `gorm:"default:0" json:"estimated_cost_usd"`
+	GuardrailStatus  string    `gorm:"size:20;index;default:'PASS'" json:"guardrail_status"`
+	GuardrailFlags   string    `gorm:"size:255" json:"guardrail_flags"`
+	Status           string    `gorm:"size:30;index;not null" json:"status"` // SUCCESS, BLOCKED, FALLBACK, ERROR
+	ExtractedItems   int       `gorm:"default:0" json:"extracted_items"`
+	CreatedAt        time.Time `gorm:"index" json:"created_at"`
+}
