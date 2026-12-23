@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/thanawat-c/order-pulse/backend/internal/agent"
 	"github.com/thanawat-c/order-pulse/backend/internal/models"
 )
 
@@ -42,10 +43,12 @@ type ParseOrderResult struct {
 	SubTotal          float64           `json:"sub_total"`
 	VatAmount         float64           `json:"vat_amount"`
 	GrandTotal        float64           `json:"grand_total"`
-	ExtractionEngine  string            `json:"extraction_engine"`
-	ExtractionLatency int64             `json:"extraction_latency_ms"`
-	HasStockWarnings  bool              `json:"has_stock_warnings"`
-	OverallConfidence float64           `json:"overall_confidence"`
+	ExtractionEngine  string                `json:"extraction_engine"`
+	ExtractionLatency int64                 `json:"extraction_latency_ms"`
+	HasStockWarnings  bool                  `json:"has_stock_warnings"`
+	OverallConfidence float64               `json:"overall_confidence"`
+	AgentTurns        int                   `json:"agent_turns,omitempty"`
+	ToolCalls         []agent.ToolCallTrace `json:"tool_calls,omitempty"`
 }
 
 // AIExtractorService handles LLM + Hybrid Thai/English NLP extraction and semantic SKU matching.

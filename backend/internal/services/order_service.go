@@ -1,9 +1,11 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
+	"github.com/thanawat-c/order-pulse/backend/internal/agent"
 	"github.com/thanawat-c/order-pulse/backend/internal/config"
 	"github.com/thanawat-c/order-pulse/backend/internal/models"
 	"gorm.io/gorm"
@@ -64,13 +66,16 @@ type DashboardStats struct {
 type OrderService struct {
 	db          *gorm.DB
 	aiExtractor *AIExtractorService
+	orderAgent  *agent.OrderAgent
 	mu          sync.Mutex // Serializes write transactions cleanly across SQLite & Postgres
 }
 
 func NewOrderService(db *gorm.DB, aiExtractor *AIExtractorService) *OrderService {
+	toolExec := agent.NewToolExecutor(db)
 	return &OrderService{
 		db:          db,
 		aiExtractor: aiExtractor,
+		orderAgent:  agent.NewOrderAgent(nil, toolExec),
 	}
 }
 
@@ -87,7 +92,78 @@ func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error)
 	if err := s.db.Order("id ASC").Find(&catalog).Error; err != nil {
 		return nil, err
 	}
+
+	// Phase 1: Attempt live Agentic Tool Calling first when GEMINI_API_KEY is configured.
+	if s.orderAgent != nil && s.orderAgent.Enabled() {
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+
+		if agentRes, err := s.orderAgent.Run(ctx, rawText); err == nil && agentRes != nil && agentRes.Draft != nil {
+			return mapAgentResultToParseResult(agentRes, catalog), nil
+		}
+	}
+
+	// Deterministic Hybrid Thai/English NLP fallback (zero downtime if LLM fails or key is unset)
 	return s.aiExtractor.ParseChatOrder(rawText, catalog)
+}
+
+func mapAgentResultToParseResult(agentRes *agent.AgentResult, catalog []models.Product) *ParseOrderResult {
+	bySKU := make(map[string]models.Product, len(catalog))
+	for _, p := range catalog {
+		bySKU[strings.ToUpper(p.SKU)] = p
+	}
+
+	draft := agentRes.Draft
+	out := &ParseOrderResult{
+		CustomerName:      draft.CustomerName,
+		CustomerCompany:   draft.CustomerCompany,
+		CustomerPhone:     draft.CustomerPhone,
+		ShippingAddress:   draft.ShippingAddress,
+		TaxID:             draft.TaxID,
+		NeedsTaxInvoice:   draft.NeedsTaxInvoice,
+		Notes:             draft.Notes,
+		Items:             make([]ParsedOrderItem, 0, len(draft.Items)),
+		UnmatchedItems:    draft.UnmatchedItems,
+		SubTotal:          draft.SubTotal,
+		VatAmount:         draft.VatAmount,
+		GrandTotal:        draft.GrandTotal,
+		ExtractionEngine:  agentRes.Engine,
+		ExtractionLatency: agentRes.LatencyMs,
+		HasStockWarnings:  draft.HasStockWarnings,
+		AgentTurns:        agentRes.Turns,
+		ToolCalls:         agentRes.ToolCalls,
+	}
+
+	var confSum float64
+	for _, item := range draft.Items {
+		prod, ok := bySKU[strings.ToUpper(item.SKU)]
+		if !ok {
+			continue
+		}
+		pCopy := prod
+		parsed := ParsedOrderItem{
+			OriginalText:    item.OriginalText,
+			RequestedQty:    item.RequestedQty,
+			MatchedProduct:  &pCopy,
+			MatchConfidence: item.MatchConfidence,
+			MatchReason:     item.MatchReason,
+			StockStatus:     item.StockStatus,
+			AvailableStock:  item.AvailableStock,
+			LineTotal:       item.LineTotal,
+		}
+		if item.StockStatus != "IN_STOCK" && prod.SubstituteSKU != "" {
+			if sub, ok := bySKU[strings.ToUpper(prod.SubstituteSKU)]; ok {
+				subCopy := sub
+				parsed.SubstituteProduct = &subCopy
+			}
+		}
+		confSum += item.MatchConfidence
+		out.Items = append(out.Items, parsed)
+	}
+	if len(out.Items) > 0 {
+		out.OverallConfidence = confSum / float64(len(out.Items))
+	}
+	return out
 }
 
 // ConfirmOrder atomically validates stock using row-level locking (SELECT ... FOR UPDATE)
