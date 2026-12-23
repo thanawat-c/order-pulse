@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import {
   AlertTriangle,
   CheckCircle2,
+  ShieldAlert,
+  ShieldCheck,
   XCircle,
   ArrowRightLeft,
   Plus,
@@ -67,6 +70,15 @@ const {
   handleCancelOrder,
   handleConfirmPayment,
 } = useOrderPulse()
+
+// Phase 2: Human-in-the-Loop (HITL) explicit approval gate before deducting stock
+const hitlApproved = ref(false)
+watch(
+  () => [draftOrder.value, activeInboxId.value],
+  () => {
+    hitlApproved.value = false
+  }
+)
 </script>
 
 <template>
@@ -777,20 +789,67 @@ const {
                 </template>
 
                                 <template v-else>
+                  <!-- Phase 2: Guardrail Safety Alert Banner -->
+                  <div
+                    v-if="draftOrder.guardrail?.blocked"
+                    class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800"
+                  >
+                    <div class="flex items-center gap-1.5 font-semibold text-rose-700">
+                      <ShieldAlert class="h-4 w-4 shrink-0" />
+                      <span>Guardrail Blocked ({{ draftOrder.guardrail.flags?.join(', ') }})</span>
+                    </div>
+                    <ul class="mt-1 list-disc space-y-0.5 pl-4">
+                      <li v-for="(w, idx) in draftOrder.guardrail.warnings" :key="idx">{{ w }}</li>
+                    </ul>
+                  </div>
+
+                  <div
+                    v-else-if="draftOrder.guardrail?.warnings && draftOrder.guardrail.warnings.length > 0"
+                    class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                  >
+                    <div class="flex items-center gap-1.5 font-semibold text-amber-700">
+                      <ShieldAlert class="h-4 w-4 shrink-0" />
+                      <span>AI Guardrail Warning</span>
+                    </div>
+                    <ul class="mt-1 list-disc space-y-0.5 pl-4">
+                      <li v-for="(w, idx) in draftOrder.guardrail.warnings" :key="idx">{{ w }}</li>
+                    </ul>
+                  </div>
+
+                  <!-- Phase 2: Human-in-the-Loop (HITL) Confirmation Gate -->
+                  <label
+                    v-if="draftOrder.items.length > 0 && canCreateOrders && !draftOrder.guardrail?.blocked"
+                    class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 transition hover:bg-slate-100"
+                  >
+                    <input
+                      v-model="hitlApproved"
+                      type="checkbox"
+                      class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span class="flex items-center gap-1 leading-snug">
+                      <ShieldCheck class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span>ยืนยันว่าตรวจสอบรายการสินค้า จำนวน และราคาจากคลังแล้ว (Human-in-the-Loop)</span>
+                    </span>
+                  </label>
+
                   <button
                     @click="handleConfirmOrder"
-                    :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0 || !canCreateOrders"
+                    :disabled="isConfirming || draftOrder.has_stock_warnings || draftOrder.items.length === 0 || !canCreateOrders || draftOrder.guardrail?.blocked || !hitlApproved"
                     class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                   >
                     <CheckCircle2 class="h-4 w-4" />
                     {{
                       !canCreateOrders
                         ? 'ไม่มีสิทธิ์ออกบิล (โหมดดูข้อมูลอย่างเดียว)'
-                        : draftOrder.has_stock_warnings
-                          ? 'กรุณาปรับสต็อกก่อนยืนยัน'
-                          : isConfirming
-                            ? 'กำลังบันทึก...'
-                            : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
+                        : draftOrder.guardrail?.blocked
+                          ? 'ถูกบล็อกโดย Guardrail'
+                          : draftOrder.has_stock_warnings
+                            ? 'กรุณาปรับสต็อกก่อนยืนยัน'
+                            : !hitlApproved && draftOrder.items.length > 0
+                              ? 'กรุณาติ๊กยืนยันตรวจสอบ (HITL) ก่อนออกบิล'
+                              : isConfirming
+                                ? 'กำลังบันทึก...'
+                                : 'ยืนยันคำสั่งซื้อ & ตัดสต็อก'
                     }}
                   </button>
 

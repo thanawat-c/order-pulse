@@ -88,6 +88,17 @@ func (s *OrderService) DBHealth() (string, error) {
 }
 
 func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error) {
+	// Phase 2: Input Guardrail (blocks prompt injection, price tampering, and off-topic queries BEFORE LLM)
+	inputGuard := agent.CheckInput(rawText)
+	if inputGuard.Blocked {
+		return &ParseOrderResult{
+			Items:            make([]ParsedOrderItem, 0),
+			UnmatchedItems:   make([]string, 0),
+			ExtractionEngine: "OrderPulse Guardrail (Blocked)",
+			Guardrail:        &inputGuard,
+		}, nil
+	}
+
 	var catalog []models.Product
 	if err := s.db.Order("id ASC").Find(&catalog).Error; err != nil {
 		return nil, err
@@ -99,12 +110,55 @@ func (s *OrderService) ParseChatOrder(rawText string) (*ParseOrderResult, error)
 		defer cancel()
 
 		if agentRes, err := s.orderAgent.Run(ctx, rawText); err == nil && agentRes != nil && agentRes.Draft != nil {
-			return mapAgentResultToParseResult(agentRes, catalog), nil
+			outGuard := agent.ValidateOutput(agentRes.Draft, s.db)
+			parsed := mapAgentResultToParseResult(agentRes, catalog)
+			parsed.Guardrail = &outGuard
+			return parsed, nil
 		}
 	}
 
 	// Deterministic Hybrid Thai/English NLP fallback (zero downtime if LLM fails or key is unset)
-	return s.aiExtractor.ParseChatOrder(rawText, catalog)
+	res, err := s.aiExtractor.ParseChatOrder(rawText, catalog)
+	if err != nil {
+		return nil, err
+	}
+	res.Guardrail = buildOutputGuardrailForParseResult(res, &inputGuard)
+	return res, nil
+}
+
+func buildOutputGuardrailForParseResult(res *ParseOrderResult, base *agent.GuardrailReport) *agent.GuardrailReport {
+	rep := agent.GuardrailReport{
+		Status:       agent.GuardrailPass,
+		Blocked:      false,
+		Flags:        append([]string{}, base.Flags...),
+		Warnings:     append([]string{}, base.Warnings...),
+		RequiresHITL: true,
+	}
+	if len(res.Items) == 0 {
+		rep.Status = agent.GuardrailWarn
+		rep.Flags = append(rep.Flags, "AMBIGUOUS_ORDER")
+		rep.Warnings = append(rep.Warnings, "ไม่พบรายการสินค้าที่ชัดเจนในข้อความ กรุณาตรวจสอบหรือเพิ่มสินค้าด้วยตนเอง")
+		return &rep
+	}
+	for _, item := range res.Items {
+		if item.RequestedQty > 500 {
+			rep.Status = agent.GuardrailWarn
+			rep.Flags = append(rep.Flags, "EXCESSIVE_QUANTITY")
+			rep.Warnings = append(rep.Warnings, "พบสินค้าที่สั่งเกิน 500 หน่วยต่อรายการ กรุณาตรวจสอบจำนวนกับลูกค้าก่อนยืนยัน")
+			break
+		}
+	}
+	if res.OverallConfidence > 0 && res.OverallConfidence < 0.80 {
+		rep.Status = agent.GuardrailWarn
+		rep.Flags = append(rep.Flags, "LOW_CONFIDENCE")
+		rep.Warnings = append(rep.Warnings, "ความมั่นใจโดยรวมต่ำกว่า 80% กรุณาตรวจสอบ SKU ก่อนตัดสต็อก")
+	}
+	if len(res.UnmatchedItems) > 0 {
+		rep.Status = agent.GuardrailWarn
+		rep.Flags = append(rep.Flags, "AMBIGUOUS_ORDER")
+		rep.Warnings = append(rep.Warnings, fmt.Sprintf("มี %d รายการที่ไม่สามารถจับคู่ SKU ได้อัตโนมัติ กรุณาตรวจสอบเพิ่มเติม", len(res.UnmatchedItems)))
+	}
+	return &rep
 }
 
 func mapAgentResultToParseResult(agentRes *agent.AgentResult, catalog []models.Product) *ParseOrderResult {

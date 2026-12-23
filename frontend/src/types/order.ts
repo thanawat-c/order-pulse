@@ -28,6 +28,22 @@ export interface ParsedOrderItem {
   substitute_product?: Product
 }
 
+export interface ToolCallTrace {
+  tool_name: string
+  args: Record<string, unknown>
+  success: boolean
+  summary: string
+  duration_ms: number
+}
+
+export interface GuardrailReport {
+  status: 'PASS' | 'WARN' | 'BLOCKED'
+  blocked: boolean
+  flags?: string[]
+  warnings?: string[]
+  requires_hitl: boolean
+}
+
 export interface ParseOrderResult {
   customer_name: string
   customer_company: string
@@ -45,6 +61,9 @@ export interface ParseOrderResult {
   extraction_latency_ms: number
   has_stock_warnings: boolean
   overall_confidence: number
+  agent_turns?: number
+  tool_calls?: ToolCallTrace[]
+  guardrail?: GuardrailReport
 }
 
 export interface OrderItem {

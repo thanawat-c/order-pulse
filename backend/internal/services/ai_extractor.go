@@ -46,9 +46,10 @@ type ParseOrderResult struct {
 	ExtractionEngine  string                `json:"extraction_engine"`
 	ExtractionLatency int64                 `json:"extraction_latency_ms"`
 	HasStockWarnings  bool                  `json:"has_stock_warnings"`
-	OverallConfidence float64               `json:"overall_confidence"`
-	AgentTurns        int                   `json:"agent_turns,omitempty"`
-	ToolCalls         []agent.ToolCallTrace `json:"tool_calls,omitempty"`
+	OverallConfidence float64                `json:"overall_confidence"`
+	AgentTurns        int                    `json:"agent_turns,omitempty"`
+	ToolCalls         []agent.ToolCallTrace  `json:"tool_calls,omitempty"`
+	Guardrail         *agent.GuardrailReport `json:"guardrail,omitempty"`
 }
 
 // AIExtractorService handles LLM + Hybrid Thai/English NLP extraction and semantic SKU matching.
